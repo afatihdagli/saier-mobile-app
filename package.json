@@ -1,6 +1,6 @@
 {
   "name": "saier-mobile-app",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "SAIER mobile app concept, Android build",
   "scripts": { "sync": "cap sync android" },

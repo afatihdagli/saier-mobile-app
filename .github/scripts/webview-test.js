@@ -68,13 +68,16 @@ const bar = async p => ((await p.textContent('#appbar')) || '').replace(/\s+/g, 
   await page.click('[data-act="signIn"]'); await wait(800);
   await page.click('[data-act="openDev"]'); await wait(800);
   const b1 = await bar(page);
+  await page.evaluate(() => document.activeElement && document.activeElement.blur()); await wait(800);
+  const kb = /mInputShown=true/.test(sh('adb shell dumpsys input_method'));
+  if (kb) { sh('adb shell input keyevent 111'); await wait(800); }
   sh('adb shell input keyevent 4'); await wait(1000);
   const b2 = await bar(page);
   log('3. Back button:', JSON.stringify(b1), '->', JSON.stringify(b2));
   shot('04_after_back');
 
   await page.click('[data-act="tab"][data-arg="docs"]'); await wait(600);
-  await page.click('.docrow a.linkrow'); await wait(6000);
+  await page.click('.docrow a.linkrow', { noWaitAfter: true }); await wait(6000);
   shot('05_data_sheet');
   const top = sh('adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity" || true');
   log('4. Data sheet opened in:', top.replace(/\s+/g, ' '));

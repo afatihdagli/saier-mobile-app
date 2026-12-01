@@ -632,8 +632,9 @@ var fmt1 = function (n) { return (+n).toLocaleString("en-GB", { minimumFractionD
 var eur = function (n, d) { d = d == null ? 2 : d; return "€" + (+n).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
 var KEY = "saierAppProto_v2_";
-var APP = { v: "0.5", date: "1 December 2026" };
+var APP = { v: "0.5.1", date: "1 December 2026" };
 var CHANGES = [
+  ["0.5.1", "1 Dec 2026", ["Android: SDDB live connects (sddb.eu leaves out part of its certificate chain; the app now knows the missing Sectigo certificate)", "Android: back button and data sheet links work through the app’s own bridge"]],
   ["0.5", "1 Dec 2026", ["Android app: SDDB live works directly on the phone, without browser limits", "Android back button follows the app’s own navigation", "Data sheets open in the phone’s browser"]],
   ["0.4", "16 Nov 2026", ["Documents: the real SAIER data sheets from saier.eu (113 PDFs, EN/DE/FR), pin the ones you use", "My systems: choose the data source: SDDB live, an SDDB export file or sample data", "SDDB live: sign in, installations, status, washes, alarms, costs (desktop file)", "SDDB export file: washes, alarms and events from the real file, also in the link"]],
   ["0.3", "16 Nov 2026", ["Live link: opens as a web page and loads fast on the phone", "Version number on the start screen and in Account, with this change log"]],
@@ -2097,18 +2098,21 @@ function playSplash() {
   spT.push(setTimeout(function () { sp.style.display = "none"; }, 1460));
 }
 /* Android app (Capacitor): web links open in the phone's browser, the back button follows the app */
+/* Capacitor's native bridge offers nativePromise and addListener; no bundler, so plugins are called through it directly */
 var CAP = null;
-try { if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.registerPlugin) CAP = { Browser: window.Capacitor.registerPlugin("Browser"), App: window.Capacitor.registerPlugin("App") }; } catch (e) { CAP = null; }
+try { var CB = window.Capacitor; if (CB && CB.isNativePlatform && CB.isNativePlatform() && CB.nativePromise && CB.addListener) CAP = CB; } catch (e) { CAP = null; }
 if (CAP) {
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest('a[href^="http"]');
-    if (a && CAP.Browser) { e.preventDefault(); CAP.Browser.open({ url: a.href }); }
+    if (!a) return;
+    e.preventDefault();
+    CAP.nativePromise("Browser", "open", { url: a.href }).catch(function () { window.open(a.href, "_blank"); });
   }, true);
-  if (CAP.App) CAP.App.addListener("backButton", function () {
+  CAP.addListener("App", "backButton", function () {
     if ($("#sheet").classList.contains("on")) closeSheet();
     else if (S.stack.length) back();
     else if (S.tab !== "docs") go("docs");
-    else CAP.App.exitApp();
+    else CAP.nativePromise("App", "exitApp", {});
   });
 }
 document.addEventListener("click", function (e) {

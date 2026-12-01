@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      sddb.eu sends its server certificate without the Sectigo intermediate certificate.
+      Desktop browsers and Windows fetch the missing certificate on their own; Android apps do not,
+      so the connection would fail with "Trust anchor for certification path not found".
+      Until the server sends the full chain, the app knows this one public intermediate for sddb.eu only.
+      Certificate checking stays fully on. Remove this once sddb.eu sends the full chain.
+      Sectigo Public Server Authentication CA DV R36, valid until 21 Mar 2036,
+      SHA-256 8C:54:C3:34:B6:6B:A4:E4:26:77:2A:F4:A3:F9:13:6C:19:A1:AE:C7:29:FD:B2:8C:53:5C:07:A5:A4:EF:22:E0
+    -->
+    <domain-config>
+        <domain includeSubdomains="true">sddb.eu</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sectigo_dv_r36" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
