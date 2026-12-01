@@ -9,10 +9,16 @@ jobs:
     steps:
       - name: Certificate chain sent by sddb.eu
         run: |
-          echo | openssl s_client -connect sddb.eu:443 -servername sddb.eu -showcerts 2>&1 | grep -E "^ *[0-9] s:|^ *i:|v:NotBefore|Verify return code|verify error|Protocol|Cipher" || true
-          echo "-----"
-          echo | openssl s_client -connect sddb.eu:443 -servername sddb.eu 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName,authorityInfoAccess || true
-      - name: Plain HTTPS request without browser help
+          echo | openssl s_client -connect sddb.eu:443 -servername sddb.eu -showcerts 2>&1 | grep -E "^ *[0-9] s:|^ *i:|v:NotBefore|Verify return code|verify error" || true
+      - name: Missing intermediate certificate (from the address in the server certificate)
         run: |
-          curl -sS -o /dev/null -w "HTTP %{http_code}\n" https://sddb.eu/api/ || true
-          curl -sS -o /dev/null -w "HTTP %{http_code}\n" -X POST https://sddb.eu/api/emulator-test/tokens -u test:test || true
+          curl -sS -o r36.der http://crt.sectigo.com/SectigoPublicServerAuthenticationCADVR36.crt
+          openssl x509 -inform DER -in r36.der -out r36.pem
+          openssl x509 -in r36.pem -noout -subject -issuer -dates -fingerprint -sha256
+          cat r36.pem
+          cat /etc/ssl/certs/ca-certificates.crt r36.pem > bundle.pem
+      - name: HTTPS requests with the full chain
+        run: |
+          curl -sS --cacert bundle.pem -o /dev/null -w "GET /api/ -> HTTP %{http_code}\n" https://sddb.eu/api/ || true
+          curl -sS --cacert bundle.pem -o body.txt -w "POST /api/emulator-test/tokens (made-up account) -> HTTP %{http_code}\n" -X POST https://sddb.eu/api/emulator-test/tokens -u test:test || true
+          head -c 300 body.txt; echo
