@@ -1,0 +1,12 @@
+{
+  "appId": "eu.saier.mobile.concept",
+  "appName": "SAIER",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "SystemBars": { "insetsHandling": "native", "style": "LIGHT" }
+  }
+}
