@@ -1,0 +1,59 @@
+name: Test on Android 15 emulator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build the APK
+        run: |
+          npm ci
+          npx cap sync android
+          npm i --no-save playwright-core@1.57.0
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: Enable hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the app on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/emulator-test.sh
+
+      - name: Publish the test results
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls shots || exit 0
+          gh release delete emulator-test --yes --cleanup-tag || true
+          gh release create emulator-test shots/* --prerelease \
+            --title "Test results: Android 15 emulator (run ${{ github.run_number }})" \
+            --notes "Screenshots and log from the automatic test of the app on an Android 15 emulator. Not an app release."
