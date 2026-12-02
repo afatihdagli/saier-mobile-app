@@ -16,19 +16,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Build the APK
+      - name: Get the latest APK from the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          npm ci
-          npx cap sync android
+          mkdir -p android/app/build/outputs/apk/debug
+          gh release download latest-apk --pattern "*.apk" --output android/app/build/outputs/apk/debug/app-debug.apk
+          gh release view latest-apk --json name --jq .name
           npm i --no-save playwright-core@1.57.0
-          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
 
       - name: Enable hardware acceleration for the emulator
         run: |
@@ -38,11 +34,6 @@ jobs:
 
       - name: Run the app on Android 15
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # Optional: with these repository secrets the test also signs in to SDDB with a real account.
-          SDDB_TENANT: ${{ secrets.SDDB_TENANT }}
-          SDDB_USER: ${{ secrets.SDDB_USER }}
-          SDDB_PASSWORD: ${{ secrets.SDDB_PASSWORD }}
         with:
           api-level: 35
           target: google_apis_playstore
