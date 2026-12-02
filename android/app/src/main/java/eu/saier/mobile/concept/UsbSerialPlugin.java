@@ -27,13 +27,15 @@ import java.util.Set;
 /**
  * USB serial link to a SAIER dosing system through the optical adapter (FTDI) or a USB-C port.
  *
- * Read-only by design: write() refuses any SAIER frame whose command code has bit 0x8000 set
- * (all write, delete and bootloader commands of the System Center protocol have it).
+ * Writes are limited to the System Center commands the app uses to program a device
+ * (block write 0x800B, clock 0x800C/0x800E, name 0x8018, configuration 0x801C/0x801E).
+ * Every other command with bit 0x8000 (event delete, bootloader, passwords) is refused here as well.
  */
 @CapacitorPlugin(name = "UsbSerial")
 public class UsbSerialPlugin extends Plugin implements SerialInputOutputManager.Listener {
 
     private static final String ACTION_PERMISSION = "eu.saier.mobile.concept.USB_PERMISSION";
+    private static final Set<Integer> ALLOWED_WRITES = new HashSet<>(java.util.Arrays.asList(0x800B, 0x800C, 0x800E, 0x8018, 0x801C, 0x801E));
 
     private UsbSerialPort port;
     private SerialInputOutputManager io;
@@ -187,14 +189,32 @@ public class UsbSerialPlugin extends Plugin implements SerialInputOutputManager.
         byte[] b = hex(call.getString("hex", ""));
         // Safety: a SAIER frame starts with 0x01, the command code sits in bytes 11-12 (little endian).
         if (b.length >= 13 && b[0] == 0x01 && ((b[12] & 0x80) != 0)) {
-            call.reject("Write commands are blocked in this version (read only)", "READ_ONLY");
-            return;
+            int cmd = (b[11] & 0xFF) | ((b[12] & 0xFF) << 8);
+            if (!ALLOWED_WRITES.contains(cmd)) {
+                call.reject("This command is not allowed from the app", "BLOCKED");
+                return;
+            }
         }
         try {
             port.write(b, 1000);
             call.resolve();
         } catch (Exception e) {
             call.reject("Sending failed: " + e.getMessage(), "IO");
+        }
+    }
+
+    @PluginMethod
+    public void setLines(PluginCall call) {
+        if (port == null) {
+            call.reject("Not connected", "NOT_OPEN");
+            return;
+        }
+        try {
+            port.setDTR(Boolean.TRUE.equals(call.getBoolean("dtr", false)));
+            port.setRTS(Boolean.TRUE.equals(call.getBoolean("rts", false)));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Setting DTR/RTS failed: " + e.getMessage(), "IO");
         }
     }
 

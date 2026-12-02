@@ -18,7 +18,7 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   const webview = await device.webView({ pkg: 'eu.saier.mobile.concept' }, { timeout: 60000 });
   const page = await webview.page();
   await wait(2500);
-  log('1. App started:', page.url(), '| native', await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform())));
+  log('1. App started:', page.url(), '| native', await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform())), '| title', await page.title());
   log('   Documents:', await bar(page), '|', await page.$$eval('[data-act="openProd"]', r => r.length), 'products');
   shot('01_documents');
 
@@ -35,6 +35,9 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   shot('03_pdf_viewer');
   sh('adb shell input keyevent 4'); await wait(800); sh('adb shell input keyevent 4'); await wait(800);
   log('   Back on:', await bar(page));
+  await wait(1500);
+  const pub = sh('adb shell "ls -la \'/sdcard/Documents/MPX Assist/Data sheets/\' 2>&1"');
+  log('   In Files (Documents/MPX Assist/Data sheets):', pub.split('\n').filter(l => /\.pdf/.test(l)).map(l => l.replace(/^.*\d\d:\d\d /, '')).join(', ') || pub.slice(0, 160));
   shot('04_docs_saved_first');
 
   // videos
@@ -55,6 +58,14 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   await until(page, () => !!document.querySelector('.errbox') || !!document.querySelector('.devhead'), 15000);
   log('4. Service, Connect without an adapter:', ((await page.textContent('.errbox').catch(() => 'no message')) || '').trim());
   shot('07_service');
+  await page.click('[data-act="wifiConnect"]');
+  await wait(1000);
+  await until(page, () => !!document.querySelector('.errbox') && !document.querySelector('.spin'), 60000);
+  log('   Wi-Fi connect (emulator network, no SCoM):', ((await page.textContent('.errbox').catch(() => 'no message')) || '').trim());
+  await page.click('[data-act="diag"]'); await wait(600);
+  log('   Diagnostics log:', ((await page.$$eval('.ulog', r => r.slice(0, 4).map(x => x.innerText.replace(/\s+/g, ' ')).join(' | ')).catch(() => '')) || '').slice(0, 400));
+  shot('07b_diagnostics');
+  await page.evaluate(() => { const b = document.querySelector('#sheet [data-act="closeSheet"]'); if (b) b.click(); }); await wait(400);
 
   // SDDB live: server reached?
   await page.click('[data-act="tab"][data-arg="sys"]'); await wait(800);

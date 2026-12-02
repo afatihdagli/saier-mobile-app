@@ -1,6 +1,6 @@
 {
   "appId": "eu.saier.mobile.concept",
-  "appName": "SAIER",
+  "appName": "MPX Assist",
   "webDir": "www",
   "android": {
     "backgroundColor": "#ffffff"
