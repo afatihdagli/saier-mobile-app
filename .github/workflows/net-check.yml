@@ -1,0 +1,17 @@
+name: Check outside services
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: saier.eu data sheet download
+        run: |
+          curl -sS -D - -o ds.pdf "https://www.saier.eu/downloadpath/singledownload?id=615" | grep -iE "^HTTP|content-type|content-disposition|content-length|location" || true
+          ls -la ds.pdf; head -c 8 ds.pdf | od -c | head -2
+          curl -sS -o /dev/null -w "Access-Control headers check: %{http_code}\n" -H "Origin: https://localhost" -D - "https://www.saier.eu/downloadpath/singledownload?id=615" | grep -i "access-control" || echo "no CORS headers"
+      - name: Android USB serial library on JitPack
+        run: |
+          for v in 3.9.0 3.8.1; do curl -sS -o /dev/null -w "usb-serial-for-android $v: %{http_code}\n" "https://jitpack.io/com/github/mik3y/usb-serial-for-android/$v/usb-serial-for-android-$v.pom"; done
