@@ -72,8 +72,7 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   await page.click('[data-act="openVideo"][data-arg="V06"]'); await wait(1500);
   const v = await page.evaluate(() => new Promise(r => { const el = document.querySelector('video'); if (!el) return r('no video element'); const done = () => r('readyState ' + el.readyState + ', ' + (el.duration || 0).toFixed(1) + ' s'); if (el.readyState >= 1) done(); else { el.addEventListener('loadedmetadata', done); setTimeout(done, 8000); } }));
   log('3. Video V06:', v);
-  await page.evaluate(() => { const el = document.querySelector('video'); if (el) { el.muted = true; el.play().catch(() => {}); } }); await wait(2500);
-  log('   Playing:', await page.evaluate(() => { const el = document.querySelector('video'); return el ? (el.currentTime > 0.2 ? 'yes, ' + el.currentTime.toFixed(1) + ' s' : 'no, ' + el.currentTime) : 'none'; }));
+  // no playback here: the emulator's software H.264 decoder takes the whole emulator down (metadata above proves the file is readable)
   shot('06_video');
   sh('adb shell input keyevent 4'); await wait(800);
   await page.click('[data-act="libTab"][data-arg="docs"]'); await wait(500);
