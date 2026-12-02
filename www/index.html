@@ -519,6 +519,38 @@ a.linkrow:hover .t{text-decoration:underline}
 .empty .spin{margin-bottom:6px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+/* v0.6 · library, PDF viewer, videos, USB */
+.seg.lib{margin:0 0 12px}
+.seg.lib button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.icob.on{color:var(--ok)}
+.pdfbar{margin:-4px 0 10px}
+.pdfpages{display:flex;flex-direction:column;align-items:center;gap:10px;margin:0 -16px;padding:0 0 12px;background:var(--tint);min-height:200px}
+.pdfpages canvas{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18);max-width:none}
+.pdfpages.zoomed{align-items:flex-start;overflow-x:auto;padding:0 8px 12px}
+.pdfpages .empty,.pdfpages .lockbox{margin:16px}
+.vgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.vcard{display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:none;text-align:left;font:inherit;cursor:pointer;min-width:0}
+.vthumb{position:relative;display:block;aspect-ratio:16/9;border-radius:10px;background:#1d2327 center/cover no-repeat;overflow:hidden}
+.vthumb.ph{background:repeating-linear-gradient(135deg,var(--tint) 0 10px,var(--tint2) 10px 20px);border:1px dashed var(--line)}
+.vthumb.ph .vid{position:absolute;left:10px;top:8px;font-weight:700;color:var(--muted);font-size:13px}
+.vthumb.big{margin-bottom:4px}
+.vplay{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(255,255,255,.92);display:flex;align-items:center;justify-content:center;color:var(--red)}
+.vplay svg{width:20px;height:20px;margin-left:2px}
+.vdur{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.65);color:#fff;font-size:11.5px;font-weight:600}
+.vthumb.ph .vdur{background:rgba(0,0,0,.08);color:var(--muted)}
+.vt{font-weight:600;color:var(--ink);font-size:14px;line-height:1.25}
+.vs{font-size:12px;color:var(--muted)}
+.vcard.planned .vt{color:var(--text)}
+.vplayer{width:100%;aspect-ratio:16/9;border-radius:12px;background:#000;display:block}
+.lcd{font-family:ui-monospace,Menlo,Consolas,monospace;background:#e9f2d9;border-color:#cfe0b0;color:#25320f;font-size:14px;letter-spacing:.5px;white-space:pre;overflow-x:auto}
+.hexb{display:block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;color:var(--text);background:var(--tint2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+.ulogs{border:1px solid var(--line);border-radius:10px;max-height:320px;overflow:auto;background:var(--tint2)}
+.ulog{padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}
+.ulog:last-child{border-bottom:0}
+.ulog code{display:block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+.login .hero svg.i{width:44px;height:44px;color:var(--red)}
+.ustep{margin:14px 0 0;padding-left:22px;color:var(--text);font-size:14.5px;line-height:1.45}
+.ustep li{margin:0 0 8px;padding-left:4px}
 
 /* Android app: always full screen, the system draws the status bar */
 html,body{height:100%;background:#fff}
@@ -632,8 +664,9 @@ var fmt1 = function (n) { return (+n).toLocaleString("en-GB", { minimumFractionD
 var eur = function (n, d) { d = d == null ? 2 : d; return "€" + (+n).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
 var KEY = "saierAppProto_v2_";
-var APP = { v: "0.5.1", date: "1 December 2026" };
+var APP = { v: "0.6", date: "2 December 2026" };
 var CHANGES = [
+  ["0.6", "2 Dec 2026", ["Service: real USB connection to the dosing system (optical adapter), read only: device type, firmware, name, clock, counters, status, communication log", "Documents redesigned: saved first, data sheets open inside the app and can be saved for offline use", "Videos: the MPX video series, two ready videos play offline", "Android app shows only real data: the sample organisation stays in the web concept"]],
   ["0.5.1", "1 Dec 2026", ["Android: SDDB live connects (sddb.eu leaves out part of its certificate chain; the app now knows the missing Sectigo certificate)", "Android: back button and data sheet links work through the app’s own bridge"]],
   ["0.5", "1 Dec 2026", ["Android app: SDDB live works directly on the phone, without browser limits", "Android back button follows the app’s own navigation", "Data sheets open in the phone’s browser"]],
   ["0.4", "16 Nov 2026", ["Documents: the real SAIER data sheets from saier.eu (113 PDFs, EN/DE/FR), pin the ones you use", "My systems: choose the data source: SDDB live, an SDDB export file or sample data", "SDDB live: sign in, installations, status, washes, alarms, costs (desktop file)", "SDDB export file: washes, alarms and events from the real file, also in the link"]],
@@ -660,6 +693,7 @@ function pad(x) { return String(x).padStart(2, "0"); }
 
 /* ================================================================ icons */
 var P = {
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
   star: '<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.6l-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
   doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
   sys: '<rect x="3.5" y="4" width="17" height="7" rx="1.5"/><rect x="3.5" y="13" width="17" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/>',
@@ -969,6 +1003,7 @@ function alertList() {
 VIEWS.sysHome = function () {
   if (S.src === "live") { if (LIVE.token && Date.now() < LIVE.exp) return liveHome(); if (LIVE.token) LIVE.err = "Your SDDB session has ended. Please sign in again."; LIVE.token = null; S.src = null; }
   if (S.src === "file" && S.file) return fileHome();
+  if (ENV === "app" && (S.src === "demo" || S.signedIn)) { S.src = null; S.signedIn = false; }
   if (!S.signedIn && S.src !== "demo") return chooserView();
   if (!S.signedIn) return loginView();
   if (S.faceId && !S.unlocked) return unlockView();
@@ -1303,7 +1338,7 @@ function chooserView() {
   body += "</div>";
   body += '<div class="card"><div class="srch"><b>' + ic("folder", "s") + 'SDDB export file</b><span class="pill st-ok">Real data</span></div><p class="small">Open an event export from SDDB (.csv or .xlsx), the same file the Report Generator reads.' + (ENV === "link" ? " Works everywhere, also in this link." : "") + '</p>' +
     '<label class="btn blk" style="cursor:pointer">' + ic("upload", "s") + 'Open export file<input type="file" id="expFile" accept=".csv,.txt,.xlsx,.xls" hidden></label>' + (S.fileErr ? '<div class="lockbox errbox" style="margin-top:10px">' + ic("alert", "s") + "<span>" + esc(S.fileErr) + "</span></div>" : "") + "</div>";
-  body += '<div class="card"><div class="srch"><b>' + ic("sys", "s") + 'Sample data</b><span class="pill st-off">Demo</span></div><p class="small">The full concept with a made-up organization: regions, customers, permissions, remote changes.</p><button class="btn blk" data-act="demoStart">Explore with sample data</button></div>';
+  if (ENV !== "app") body += '<div class="card"><div class="srch"><b>' + ic("sys", "s") + 'Sample data</b><span class="pill st-off">Demo</span></div><p class="small">The full concept with a made-up organization: regions, customers, permissions, remote changes.</p><button class="btn blk" data-act="demoStart">Explore with sample data</button></div>';
   return { title: "My systems", sub: "Data source", body: body + "</div>" };
 }
 
@@ -1779,7 +1814,7 @@ VIEWS.accHome = function () {
   else if (S.src === "file" && S.file) body += '<div class="card" style="display:flex;gap:12px;align-items:center"><span class="ico-tile" style="width:48px;height:48px;border-radius:50%">' + ic("folder") + '</span><div style="flex:1;min-width:0"><b style="color:var(--ink)">SDDB export file</b><div class="small" style="margin:0;overflow:hidden;text-overflow:ellipsis">' + esc(S.file.name) + '</div></div><button class="btn sm" data-act="fileClose">Close</button></div>';
   else if (S.signedIn) body += '<div class="card" style="display:flex;gap:12px;align-items:center"><span class="ico-tile red" style="width:48px;height:48px;border-radius:50%;font-weight:700;font-size:17px">DU</span><div style="flex:1;min-width:0"><b style="color:var(--ink)">Demo User</b><div class="small" style="margin:0;overflow:hidden;text-overflow:ellipsis">' + esc(S.user) + " · " + esc(ORG.name) + '</div></div><button class="btn sm" data-act="signOut">Sign out</button></div>';
   else body += '<div class="card tint"><b style="color:var(--ink)">Not signed in</b><p class="small" style="margin:2px 0 10px">Documents and on-site service work without an account. For your installations, open My systems.</p><button class="btn pri sm" data-act="tab" data-arg="sys">Open My systems</button></div>';
-  var realSrc = (S.src === "live" && LIVE.token) || (S.src === "file" && S.file);
+  var realSrc = ENV === "app" || (S.src === "live" && LIVE.token) || (S.src === "file" && S.file);
   if (!realSrc) body += '<div class="h-sect">Role (demo)<span class="r">set in SDDB by an administrator</span></div>' + Object.keys(ROLES).map(function (k) { return '<button class="role" data-act="role" data-arg="' + k + '" aria-pressed="' + (S.role === k) + '"><span class="rd"></span><span><b>' + ROLES[k].name + "</b><span>" + ROLES[k].desc + "</span></span></button>"; }).join("");
   if (!realSrc) body += '<div class="card tint" style="margin-top:10px"><span class="small" style="margin:0">Device access profile</span><b style="display:block;color:var(--ink)">' + esc(S.role === "admin" ? "Administrator · everything" : pr.name) + '</b><div class="perm">' + PERMS.map(function (x) { var on = perm(x[0]); return '<span class="' + (on ? "y" : "n") + '">' + ic(on ? "check" : "x") + x[1] + "</span>"; }).join("") + "</div></div>";
   if (perm("admin") && !realSrc) {
@@ -2099,8 +2134,412 @@ function playSplash() {
 }
 /* Android app (Capacitor): web links open in the phone's browser, the back button follows the app */
 /* Capacitor's native bridge offers nativePromise and addListener; no bundler, so plugins are called through it directly */
+/* ================================================================ native bridge (Android app) and file storage
+   The page has no bundler, so plugins are reached through Capacitor's native bridge (nativePromise / addListener). */
 var CAP = null;
 try { var CB = window.Capacitor; if (CB && CB.isNativePlatform && CB.isNativePlatform() && CB.nativePromise && CB.addListener) CAP = CB; } catch (e) { CAP = null; }
+var NATIVE = !!(CAP && ENV === "app");
+var FS = {
+  download: function (url, path, dir) { return CAP.nativePromise("Filesystem", "downloadFile", { url: url, path: path, directory: dir || "DATA", recursive: true, progress: true }); },
+  uri: function (path, dir) { return CAP.nativePromise("Filesystem", "getUri", { path: path, directory: dir || "DATA" }).then(function (r) { return r.uri; }); },
+  stat: function (path, dir) { return CAP.nativePromise("Filesystem", "stat", { path: path, directory: dir || "DATA" }); },
+  copy: function (from, fromDir, to, toDir) { return CAP.nativePromise("Filesystem", "copy", { from: from, directory: fromDir, to: to, toDirectory: toDir }); },
+  remove: function (path, dir) { return CAP.nativePromise("Filesystem", "deleteFile", { path: path, directory: dir || "DATA" }); },
+  bytes: function (path, dir) {                         /* read a stored file through the WebView's own local server (no base64 round trip) */
+    return FS.uri(path, dir).then(function (u) { var f = window.CapacitorWebFetch || window.fetch; return f(CAP.convertFileSrc(u)); })
+      .then(function (r) { if (!r.ok) throw new Error("file not readable (" + r.status + ")"); return r.arrayBuffer(); });
+  }
+};
+var FS_PROG = {};                                        /* url -> callback(fraction) while a download runs */
+if (NATIVE) CAP.addListener("Filesystem", "progress", function (p) { var cb = p && FS_PROG[p.url]; if (cb && p.contentLength > 0) cb(p.bytes / p.contentLength, p.contentLength); });
+function fmtMB(b) { return b >= 1048576 ? fmt1(b / 1048576) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+
+/* ================================================================ 3b · SERVICE · real USB link (Android app)
+   Protocol taken from SAIER System Center 1.46 (com_interface.SerialInterface / CommunicationInterface):
+   serial 8N1; frame = 01 | len(2) | dst(2) | src(2)=1 | version(2) | password(2) | command(2) | data | CRC(2) | 04
+   len = 12 + data length; CRC-16/X-25 (poly 0x8408 reflected, init FFFF, complemented) over dst..data; little endian.
+   Identify = command 1 to address 0; the answer's source address is the device type, its version field the firmware x 100.
+   This app only sends read commands (codes below 0x8000); the native plugin blocks anything else as well. */
+var USB_BAUDS = [9600, 19200, 38400, 57600, 115200];
+var USB_TYPES = { 0x30: "Concept 2117", 0x34: "PDG 2806-K", 0x38: "PDG 2906-I", 0x3C: "DC2418", 0x40: "MPX", 0x41: "MPX", 0x42: "DSP 2602", 0x43: "MPX Smart", 0x44: "Poolmaster", 0x45: "MPX Smart Plus", 0x4A: "MPX Solo", 0x4B: "PSD Pro", 0x4C: "MPX Duo", 0x4E: "PSD System", 0x4F: "MPX Titan" };
+var USB_CMD = { identify: 1, password: 3, block: 0x0B, time: 0x0C, date: 0x0E, name: 0x18, status: 0x80 };
+var USB_BLOCK = { counterSum: 0x17, counterDay: 0x18, dosing: 1, machines: 2, products: 3, infoA: 0x20 };
+var USBX = { st: "idle", devs: null, dev: null, baud: null, adr: 0, type: "", fw: 0, log: [], step: "", err: "", buf: [], waiter: null, data: {}, at: 0, showLog: false, cTab: "sum", listening: false };
+
+function usbAvail() { return !!(CAP && ENV === "app"); }
+function hex2(n) { return ("0" + (n & 255).toString(16).toUpperCase()).slice(-2); }
+function bytesHex(a) { return a.map(hex2).join(" "); }
+function crcX25(bytes, raw) { var c = 0xFFFF; for (var i = 0; i < bytes.length; i++) { c ^= bytes[i]; for (var k = 0; k < 8; k++) c = (c & 1) ? (c >>> 1) ^ 0x8408 : c >>> 1; } return raw ? c : (~c) & 0xFFFF; }
+function usbFrame(dst, ver, pwd, cmd, data) {
+  data = data || []; var len = 12 + data.length;
+  var f = [1, len & 255, len >> 8, dst & 255, (dst >> 8) & 255, 1, 0, ver & 255, (ver >> 8) & 255, pwd & 255, (pwd >> 8) & 255, cmd & 255, (cmd >> 8) & 255].concat(data);
+  var c = crcX25(f.slice(3)); f.push(c & 255, c >> 8, 4); return f;
+}
+function usbLog(dir, bytes, note) {
+  USBX.log.push({ t: Date.now(), dir: dir, hex: bytes ? bytesHex(bytes) : "", note: note || "" });
+  if (USBX.log.length > 300) USBX.log.splice(0, USBX.log.length - 300);
+}
+function usbParse() {                                    /* pull complete frames out of the receive buffer */
+  var b = USBX.buf;
+  while (b.length) {
+    var s = b.indexOf(1); if (s < 0) { b.length = 0; return; }
+    if (s > 0) b.splice(0, s);
+    if (b.length < 3) return;
+    var len = b[1] | (b[2] << 8);
+    if (len < 12 || len > 2100) { b.shift(); continue; }
+    if (b.length < len + 4) return;
+    var fr = b.slice(0, len + 4);
+    if (fr[len + 3] !== 4 || crcX25(fr.slice(3, len + 3), true) !== 0xF0B8) { b.shift(); continue; }
+    b.splice(0, len + 4);
+    var m = { dst: fr[3] | fr[4] << 8, src: fr[5] | fr[6] << 8, ver: fr[7] | fr[8] << 8, status: fr[9] | fr[10] << 8, cmd: fr[11] | fr[12] << 8, data: fr.slice(13, len + 1) };
+    usbLog("rx", fr, "answer to 0x" + m.cmd.toString(16).toUpperCase() + (m.status ? " · status 0x" + m.status.toString(16).toUpperCase() : ""));
+    if (USBX.waiter && (m.cmd === USBX.waiter.cmd)) { var w = USBX.waiter; USBX.waiter = null; clearTimeout(w.to); w.ok(m); }
+  }
+}
+function usbListen() {
+  if (USBX.listening) return; USBX.listening = true;
+  CAP.addListener("UsbSerial", "data", function (d) {
+    var h = (d && d.hex) || ""; for (var i = 0; i + 1 < h.length; i += 2) USBX.buf.push(parseInt(h.substr(i, 2), 16));
+    usbParse();
+  });
+  CAP.addListener("UsbSerial", "detached", function () { usbLog("info", null, "Adapter unplugged"); USBX.st = "idle"; USBX.err = "The adapter was unplugged."; if (S.tab === "svc") render(); });
+  CAP.addListener("UsbSerial", "error", function (e) { usbLog("info", null, "Link error: " + (e && e.message)); });
+}
+function usbSend(cmd, data, o) {                         /* one request, waits for the answer with the same command code */
+  o = o || {};
+  if (cmd & 0x8000) return Promise.reject(new Error("write commands are blocked"));
+  var tries = o.tries || 3, timeout = o.timeout || 2500;
+  var f = usbFrame(o.dst != null ? o.dst : USBX.adr, o.ver != null ? o.ver : 1, o.pwd != null ? o.pwd : 0, cmd, data);
+  function once(n) {
+    return new Promise(function (ok, no) {
+      USBX.buf.length = 0;
+      USBX.waiter = { cmd: cmd, ok: ok, to: setTimeout(function () { USBX.waiter = null; no(new Error("no answer")); }, timeout) };
+      usbLog("tx", f, (o.label || "command 0x" + cmd.toString(16).toUpperCase()) + (n > 1 ? " · try " + n : ""));
+      CAP.nativePromise("UsbSerial", "write", { hex: f.map(hex2).join("") }).catch(function (e) { if (USBX.waiter) { clearTimeout(USBX.waiter.to); USBX.waiter = null; } no(e); });
+    }).catch(function (e) { if (n < tries && /no answer/.test(e.message)) return once(n + 1); throw e; });
+  }
+  return once(1);
+}
+function u16(a, i) { return (a[i] | a[i + 1] << 8) >>> 0; }
+function u32(a, i) { return (a[i] | a[i + 1] << 8 | a[i + 2] << 16 | a[i + 3] << 24) >>> 0; }
+function lcdChar(c) { var m = { 225: 228, 239: 246, 245: 252, 223: 176, 226: 223 }; c = m[c] || c; return c < 32 || c === 127 ? " " : String.fromCharCode(c); }
+
+function usbConnect() {
+  if (!usbAvail()) return;
+  usbListen();
+  USBX.st = "connecting"; USBX.err = ""; USBX.data = {}; USBX.step = "Looking for the adapter…"; render();
+  CAP.nativePromise("UsbSerial", "list", {}).then(function (r) {
+    USBX.devs = r.devices || [];
+    var d = USBX.devs.filter(function (x) { return x.serial; })[0];
+    if (!d) throw new Error(USBX.devs.length ? "A USB device is connected, but it is not a serial adapter." : "No adapter found. Connect the optical adapter (or the device’s USB-C cable) to the phone.");
+    USBX.dev = d;
+    var saved = +store.get("usbBaud", 0), order = saved ? [saved].concat(USB_BAUDS.filter(function (b) { return b !== saved; })) : USB_BAUDS.slice();
+    var first = true;
+    function tryBaud(i) {
+      if (i >= order.length) throw new Error("The adapter works, but no dosing system answered at any speed. Check that the optical head sits on the device’s interface and that the device is switched on.");
+      var b = order[i]; USBX.step = "Calling the device at " + b + " baud…"; render();
+      var p = first ? CAP.nativePromise("UsbSerial", "connect", { deviceId: d.deviceId, baudRate: b }) : CAP.nativePromise("UsbSerial", "setBaudRate", { baudRate: b });
+      first = false;
+      return p.then(function () { usbLog("info", null, "Port open · " + b + " baud"); return usbSend(USB_CMD.identify, null, { dst: 0, tries: 2, timeout: 1200, label: "identify" }); })
+        .then(function (m) { return { m: m, baud: b }; }, function (e) { if (/permission/i.test(e.message)) throw e; return tryBaud(i + 1); });
+    }
+    return tryBaud(0);
+  }).then(function (x) {
+    var m = x.m; USBX.baud = x.baud; store.set("usbBaud", x.baud);
+    USBX.adr = (m.src & 0x8000) ? m.src - 0x8000 : m.src;
+    USBX.type = (m.src & 0x8000) ? "Bootloader" : (USB_TYPES[m.src] || "Unknown device (address 0x" + m.src.toString(16).toUpperCase() + ")");
+    USBX.fw = m.ver / 100; USBX.st = "connected"; USBX.at = Date.now();
+    render(); toast(USBX.type + " connected"); return usbReadAll();
+  }).catch(function (e) {
+    USBX.st = "idle"; USBX.err = e && e.message ? e.message : String(e);
+    CAP.nativePromise("UsbSerial", "disconnect", {}).catch(function () {});
+    render();
+  });
+}
+function usbReadAll() {
+  if (USBX.st !== "connected") return Promise.resolve();
+  USBX.busy = true; USBX.data = {}; render();
+  var pwd = +store.get("uartPwd", 0) || 0, D = USBX.data;
+  function step(label, fn) { return function () { USBX.step = label; render(); return fn().catch(function (e) { D.errors = (D.errors || []).concat(label + ": " + e.message); }); }; }
+  return Promise.resolve()
+    .then(step("Reading the name…", function () { return usbSend(USB_CMD.name, null, { pwd: pwd, label: "read name" }).then(function (m) { D.nameStatus = m.status; D.name = m.data.slice(0, 48).map(lcdChar).join(""); }); }))
+    .then(step("Reading the clock…", function () {
+      return usbSend(USB_CMD.time, null, { label: "read time" }).then(function (t) {
+        return usbSend(USB_CMD.date, null, { label: "read date" }).then(function (d) {
+          var y = u16(d.data, 0), mo = d.data[3], da = d.data[2];
+          D.clock = new Date(y, mo - 1, da, t.data[2], t.data[1], t.data[0]); D.clockAt = Date.now();
+        });
+      });
+    }))
+    .then(step("Reading the total counters…", function () { return usbSend(USB_CMD.block, [0, 0, USB_BLOCK.counterSum, 0], { pwd: pwd, timeout: 4000, label: "read block 0x17 (total counters)" }).then(function (m) { D.sum = usbCounters(m.data); D.sumStatus = m.status; }); }))
+    .then(step("Reading the daily counters…", function () { return usbSend(USB_CMD.block, [0, 0, USB_BLOCK.counterDay, 0], { pwd: pwd, timeout: 4000, label: "read block 0x18 (daily counters)" }).then(function (m) { D.day = usbCounters(m.data); }); }))
+    .then(step("Reading the status…", function () { return usbSend(USB_CMD.status, null, { pwd: pwd, timeout: 4000, label: "read status" }).then(function (m) { D.status = m.data; D.statusCode = m.status; }); }))
+    .then(function () { USBX.busy = false; USBX.step = ""; D.at = Date.now(); render(); });
+}
+function usbCounters(a) {                                /* MPX counter block (MPX.DecodeCounterArray) */
+  if (!a || a.length < 192) return { raw: a || [] };
+  var c = { raw: a, depot: [], prod: [], prod100: [] };
+  for (var i = 0; i < 7; i++) c.depot.push(u32(a, i * 4));
+  c.depotAll = u32(a, 60);
+  for (i = 0; i < 13; i++) c.prod.push(u32(a, 128 + i * 4));
+  c.tube = u32(a, 180); c.water = u32(a, 184); c.total = u32(a, 188);
+  if (a.length >= 256) { for (i = 0; i < 13; i++) c.prod100.push(u32(a, 192 + i * 4)); c.tube100 = u32(a, 244); c.water100 = u32(a, 248); c.total100 = u32(a, 252); }
+  return c;
+}
+function usbDisconnect() {
+  if (usbAvail()) CAP.nativePromise("UsbSerial", "disconnect", {}).catch(function () {});
+  usbLog("info", null, "Disconnected"); USBX.st = "idle"; USBX.data = {}; USBX.err = ""; render();
+}
+
+/* ---- screens */
+function usbLogHTML() {
+  var rows = USBX.log.slice(-80).reverse().map(function (l) {
+    var col = l.dir === "tx" ? "var(--inc)" : l.dir === "rx" ? "var(--ok)" : "var(--muted)";
+    return '<div class="ulog"><span style="color:' + col + '">' + new Date(l.t).toLocaleTimeString("en-GB") + " " + (l.dir === "tx" ? "→" : l.dir === "rx" ? "←" : "·") + " " + esc(l.note) + "</span>" + (l.hex ? "<code>" + esc(l.hex) + "</code>" : "") + "</div>";
+  }).join("");
+  return '<div class="h-sect">Communication log<span class="r"><button class="linkb" data-act="usbCopyLog">Copy</button></span></div>' + (rows ? '<div class="ulogs">' + rows + "</div>" : '<p class="small">Nothing sent yet.</p>');
+}
+function usbHomeApp() {
+  var body = "", acts = "";
+  if (USBX.st === "connected") {
+    var D = USBX.data;
+    acts = '<button class="icob" data-act="usbRead" aria-label="Read again"' + (USBX.busy ? " disabled" : "") + ">" + ic("refresh") + "</button>";
+    body += '<div class="devhead"><div class="top"><div style="min-width:0"><b class="nm">' + esc(USBX.type) + '</b><div class="small" style="margin:0">Firmware ' + USBX.fw.toFixed(2) + " · address 0x" + USBX.adr.toString(16).toUpperCase() + " · " + USBX.baud + ' baud</div></div><span class="pill st-ok">' + ic("usb") + "Connected</span></div>" +
+      '<div class="small" style="margin:6px 0 0">' + esc((USBX.dev && (USBX.dev.manufacturer || "") + " " + (USBX.dev.name || "")) || "") + " · " + esc((USBX.dev && USBX.dev.driver) || "") + " adapter</div></div>";
+    if (USBX.busy) body += '<div class="empty"><span class="spin"></span><p>' + esc(USBX.step) + "</p></div>";
+    if (D.name != null) body += '<div class="h-sect">Name on the display</div><div class="card lcd">' + D.name.match(/.{1,24}/g).map(function (l) { return "<div>" + esc(l) + "</div>"; }).join("") + "</div>";
+    if (D.clock) {
+      var diff = Math.round((D.clock.getTime() - D.clockAt) / 60000);
+      body += '<div class="h-sect">Date and time</div><dl class="kv"><dt>Device</dt><dd>' + D.clock.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" }) + "</dd><dt>Phone</dt><dd>" + new Date(D.clockAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" }) + "</dd><dt>Difference</dt><dd" + (Math.abs(diff) > 5 ? ' style="color:var(--warn)"' : "") + ">" + (diff === 0 ? "under 1 minute" : (diff > 0 ? "device ahead " : "device behind ") + Math.abs(diff) + " min") + "</dd></dl>";
+    }
+    var C = USBX.cTab === "day" ? D.day : D.sum;
+    if (D.sum || D.day) {
+      body += '<div class="h-sect">Counters<span class="r"><span class="seg sm"><button data-act="usbCTab" data-arg="sum" aria-pressed="' + (USBX.cTab !== "day") + '">Total</button><button data-act="usbCTab" data-arg="day" aria-pressed="' + (USBX.cTab === "day") + '">Today</button></span></span></div>';
+      if (C && C.prod) {
+        body += '<div class="kpis"><div class="kpi"><span class="n">' + fmt(C.total) + '</span><span class="l">Total</span></div><div class="kpi"><span class="n">' + fmt(C.water) + '</span><span class="l">Water</span></div><div class="kpi"><span class="n">' + fmt(C.tube) + '</span><span class="l">Pump tube</span></div><div class="kpi"><span class="n">' + fmt(C.depotAll) + '</span><span class="l">Water depot</span></div></div>';
+        body += '<table class="t" style="margin-top:10px"><thead><tr><th>Product</th><th class="n">Counter</th>' + (C.prod100.length ? '<th class="n">×100 field</th>' : "") + "</tr></thead><tbody>" + C.prod.map(function (v, i) { return "<tr><td>Product " + (i + 1) + '</td><td class="n">' + fmt(v) + "</td>" + (C.prod100.length ? '<td class="n">' + fmt(C.prod100[i]) + "</td>" : "") + "</tr>"; }).join("") + "</tbody></table>";
+        body += '<p class="note">Raw values exactly as the device stores them. The units (seconds, millilitres, doses) still have to be matched with System Center: send me a screenshot of the same counters in System Center.</p>';
+      } else if (C) body += '<p class="small">The device sent ' + (C.raw ? C.raw.length : 0) + " bytes; this layout is not known yet. They are in the log.</p>";
+    }
+    if (D.status) body += '<div class="h-sect">Status (raw)</div><p class="small" style="margin-top:0">' + D.status.length + " bytes · status code 0x" + (D.statusCode || 0).toString(16).toUpperCase() + '</p><code class="hexb">' + esc(bytesHex(D.status)) + "</code>";
+    if (D.errors && D.errors.length) body += '<div class="lockbox errbox" style="margin-top:12px">' + ic("alert", "s") + "<span>" + D.errors.map(esc).join("<br>") + "</span></div>";
+    if (D.nameStatus || D.sumStatus) body += '<p class="note">The device answered with status 0x' + ((D.nameStatus || D.sumStatus) || 0).toString(16).toUpperCase() + '. If values look empty, the UART password may be needed (Service settings below).</p>';
+    body += '<div class="btns"><button class="btn" data-act="usbRead"' + (USBX.busy ? " disabled" : "") + ">" + ic("refresh", "s") + 'Read again</button><button class="btn" data-act="usbDisconnect">' + ic("x", "s") + "Disconnect</button></div>";
+    body += '<p class="note blue">Read only: this version does not change anything on the device. Changing settings comes after the protocol is confirmed by the SAIER software team.</p>';
+  } else if (USBX.st === "connecting") {
+    body += '<div class="empty"><span class="spin"></span><p>' + esc(USBX.step) + "</p></div>";
+  } else {
+    body += '<div class="login"><div class="hero">' + ic("usb") + '<h2>Connect a dosing system</h2><p>Optical adapter or USB-C cable, through the OTG adapter.</p></div></div>';
+    body += '<ol class="ustep"><li>Plug the optical adapter into the phone (OTG adapter).</li><li>Place the optical head on the device’s interface. The device must be switched on.</li><li>Tap Connect. Android asks once for permission to use the adapter.</li></ol>';
+    if (USBX.err) body += '<div class="lockbox errbox" style="margin-top:12px">' + ic("alert", "s") + "<span>" + esc(USBX.err) + "</span></div>";
+    body += '<div class="btns"><button class="btn pri blk" data-act="usbConnect">' + ic("usb", "s") + "Connect</button></div>";
+    if (USBX.devs && USBX.devs.length) body += '<div class="h-sect">USB devices on the phone</div><div class="rows">' + USBX.devs.map(function (d) { return '<div class="row"><span class="ico-tile">' + ic("usb") + '</span><span class="tx"><span class="t">' + esc((d.manufacturer || "") + " " + (d.name || "USB device")) + '</span><span class="s">VID ' + hex2(d.vendorId >> 8) + hex2(d.vendorId) + " · PID " + hex2(d.productId >> 8) + hex2(d.productId) + " · " + (d.serial ? esc(d.driver) + " serial" : "not a serial adapter") + "</span></span></div>"; }).join("") + "</div>";
+    body += '<p class="note">Wi-Fi connection through the system’s modem follows in a later version.</p>';
+  }
+  body += '<div class="h-sect">Service settings</div><label class="field"><span>UART password (System Center → passwords)</span><input class="inp" type="number" inputmode="numeric" min="0" max="65535" value="' + esc(store.get("uartPwd", 0)) + '" data-in="uartPwd"></label>' +
+    '<label class="field"><span>Last working speed</span><input class="inp" value="' + esc(store.get("usbBaud", 0) ? store.get("usbBaud", 0) + " baud" : "not known yet, all speeds are tried") + '" disabled></label>';
+  body += USBX.log.length ? usbLogHTML() : "";
+  return { title: "Service", sub: USBX.st === "connected" ? esc(USBX.type) + " · USB" : "USB · read only", actions: acts, body: body };
+}
+if (ENV === "app") {
+  VIEWS.svcHome = usbHomeApp;
+  Object.assign(ACT, {
+    usbConnect: function () { usbConnect(); },
+    usbDisconnect: function () { usbDisconnect(); },
+    usbRead: function () { usbReadAll(); },
+    usbCTab: function (a) { USBX.cTab = a; render(); },
+    usbCopyLog: function () {
+      var t = "SAIER app " + APP.v + " · USB log · " + new Date().toISOString() + "\n" + (USBX.type ? USBX.type + " FW " + USBX.fw + " adr 0x" + USBX.adr.toString(16) + " " + USBX.baud + " baud\n" : "") +
+        USBX.log.map(function (l) { return new Date(l.t).toISOString().slice(11, 23) + " " + l.dir + " " + l.note + (l.hex ? "\n   " + l.hex : ""); }).join("\n");
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Log copied, paste it into the chat"); }, function () { toast("Copying is not available here"); });
+    }
+  });
+  Object.assign(IN, { uartPwd: function (el) { var v = Math.max(0, Math.min(65535, parseInt(el.value, 10) || 0)); store.set("uartPwd", v); } });
+}
+
+/* ================================================================ 1 · LIBRARY: documents (real SAIER data sheets) and videos
+   Android app: PDFs are downloaded natively, kept in app storage when saved, and shown in the app with PDF.js.
+   Web versions: the same catalogue, PDFs open on saier.eu. */
+var FAM_ICON = { mpx: "washer", concept: "flask", compact: "bottle", psd: "gauge", acc: "plug", pumpsta: "bolt" };
+var VIDEOS = [
+  { id: "V01", title: "Pre-installation check and wall mounting", dur: "~0:55", cat: "Installation", aud: "Installer / technician", text: "Mounting surface must be flat, vibration-free and away from chemicals.", note: "Use the drilling template supplied in the box." },
+  { id: "V02", title: "Water and chemical hose connections", dur: "~1:00", cat: "Installation", aud: "Installer / technician", ppe: "Eye protection, gloves", text: "Water hoses must comply with local regulations.", note: "DUO: chemicals 2–4 are connected twice, same port numbers on each side." },
+  { id: "V03", title: "Electrical connections and wiring", dur: "~1:00", cat: "Installation", aud: "Certified electrician", warn: "Electrical danger", text: "Electrical installation by an authorised electrician only. Disconnect power first.", note: "Terminals In1–In7 are wired according to the operating mode." },
+  { id: "V04", title: "System Center setup and program upload", dur: "~1:00", cat: "Configuration", aud: "Installer / technician", text: "The data transfer adapter is required for the program upload.", note: "Operating mode, products, calibration values, transfer." },
+  { id: "V05", title: "First start and initial flush", dur: "~1:00", cat: "Commissioning", aud: "Installer / technician", text: "Follow the commissioning sequence, the order of the steps is critical.", note: "DUO: flush, initial flush, drain and reference measurement for both machines." },
+  { id: "V06", title: "Dosing pump calibration", dur: "2:21", cat: "Commissioning", aud: "Trained personnel only", ppe: "Eye protection, gloves, protective clothing", warn: "Chemical burn hazard", text: "Calibration by trained personnel only. Wear PPE.", note: "Run at 100 / 75 / 50 / 25 % flow, repeat for every chemical, enter the values in System Center.", src: "media/MPX_V06_Calibration_EN.mp4", poster: "media/MPX_V06_Calibration_EN.jpg", mb: 4.8 },
+  { id: "V07", title: "Operating modes: APD, MPD, Direct", dur: "~1:00", cat: "Configuration", aud: "Installer / technician", text: "The mode depends on the washing machine’s signals.", note: "Wiring diagram and display side by side for each mode." },
+  { id: "V08", title: "Pump tube and rotor replacement", dur: "~1:00", cat: "Maintenance", aud: "Trained personnel only", ppe: "Eye protection, gloves, protective clothing", warn: "Crush and chemical hazard", text: "Replace tube and rotor every 400 operating hours. Never grease the tube.", note: "Drain the water reservoir first; depressurise before disconnecting the tube." },
+  { id: "V09", title: "Fault diagnosis and error messages", dur: "~1:00", cat: "Troubleshooting", aud: "End user / technician", text: "All error codes are also in the System Center event log.", note: "Empty signal, water supply error, tube rupture, blockage." },
+  { id: "V10", title: "SDDB remote monitoring and router setup", dur: "~0:55", cat: "Remote management", aud: "Administrator / service", text: "Dosing history and maintenance records of every device in SDDB.", note: "WLAN search, SCoM, SDDB account, event log." },
+  { id: "E01", title: "Fault: empty signal", dur: "0:51", cat: "Fault codes", aud: "End user / technician", text: "Container empty, suction lance missing or faulty, or wrong configuration.", note: "Replace the container; check the suction lance connection and seating; invert the lance.", src: "media/MPX_E01_Empty_Signal_EN.mp4", poster: "media/MPX_E01_Empty_Signal_EN.jpg", mb: 2.9 }
+];
+var VID = {}; VIDEOS.forEach(function (v) { VID[v.id] = v; });
+S.libTab = store.get("libTab", "docs");
+S.saved2 = store.get("saved2", {});                      /* saier doc id -> { pid, lang, size, at } */
+S.dlp = {};                                               /* saier doc id -> fraction while downloading */
+S.showAllSaved = false;
+function docKey(p, l) { return String(p.langs[l]); }
+function docPath(id) { return "datasheets/" + id + ".pdf"; }
+function savedList() { return Object.keys(S.saved2).filter(function (id) { return PROD[S.saved2[id].pid]; }).sort(function (a, b) { return (S.recent[b] || S.saved2[b].at) - (S.recent[a] || S.saved2[a].at); }); }
+function savedBytes() { return Object.keys(S.saved2).reduce(function (s, id) { return s + (S.saved2[id].size || 0); }, 0); }
+function ringSvg(f) { var c = 2 * Math.PI * 18; return '<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" stroke="var(--line)"/><circle cx="20" cy="20" r="18" stroke="var(--inc)" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - (f || 0))).toFixed(1) + '"/></svg>'; }
+function dlButton(id) {
+  if (!NATIVE) return "";
+  if (S.saved2[id]) return '<button class="dlb done" data-act="pdfOpen" data-arg="' + id + '" aria-label="Saved on this phone, open">' + ic("check", "s") + "</button>";
+  if (S.dlp[id] != null) return '<span class="dlb" id="dl-' + id + '" aria-label="Saving">' + ringSvg(S.dlp[id]) + "</span>";
+  if (!online()) return '<span class="dlb na" title="Needs internet">' + ic("cloudoff", "s") + "</span>";
+  return '<button class="dlb" data-act="pdfSave" data-arg="' + id + '" aria-label="Save to this phone">' + ic("dl", "s") + "</button>";
+}
+function docLine(p, l, withName) {                        /* one PDF (product x language) */
+  var id = docKey(p, l), sv = S.saved2[id], can = NATIVE ? (sv || online()) : true;
+  var sub = "Data sheet · PDF · " + l + (sv ? (sv.size ? " · " + fmtMB(sv.size) : "") + ' · <b style="color:var(--ok)">on this phone</b>' : "");
+  var open = NATIVE ? '<button class="tx linkrow" data-act="pdfOpen" data-arg="' + id + '"' + (can ? "" : " disabled") + ">" : '<a class="tx linkrow" href="' + DOC_URL + id + '" target="_blank" rel="noopener">';
+  return '<div class="row"><span class="ico-tile pdf">PDF</span>' + open + '<span class="t">' + esc(withName ? p.name : "Data sheet " + l) + '</span><span class="s">' + sub + "</span>" + (NATIVE ? "</button>" : "</a>") + dlButton(id) + "</div>";
+}
+function libSeg() { return '<div class="seg lib">' + [["docs", "Documents", "doc"], ["videos", "Videos", "play"]].map(function (t) { return '<button data-act="libTab" data-arg="' + t[0] + '" aria-pressed="' + (S.libTab === t[0]) + '">' + ic(t[2], "s") + t[1] + "</button>"; }).join("") + "</div>"; }
+VIEWS.docsHome = function () {
+  if (S.libTab === "videos") return videosHome();
+  var q = S.docQ.trim().toLowerCase(), toks = q.split(/\s+/).filter(Boolean), ids = savedList();
+  var match = function (p) { var hay = (p.name + " " + famName(p.fam) + " data sheet datasheet " + Object.keys(p.langs).join(" ")).toLowerCase(); return toks.every(function (t) { return hay.indexOf(t) >= 0; }); };
+  var body = libSeg() + '<div class="search">' + ic("search", "s") + '<input type="search" placeholder="Search ' + PRODS.length + ' products" value="' + esc(S.docQ) + '" data-in="docQ" aria-label="Search documents"></div>';
+  body += '<div class="chips"><button class="chip" data-act="docFam" data-arg="all" aria-pressed="' + (S.docFam === "all") + '">All</button>' + FAMS.map(function (f) { return '<button class="chip" data-act="docFam" data-arg="' + f.id + '" aria-pressed="' + (S.docFam === f.id) + '">' + f.name.split(" ")[0].replace(",", "") + "</button>"; }).join("") + "</div>";
+  var list = PRODS.filter(function (p) { return (S.docFam === "all" || p.fam === S.docFam) && match(p); });
+  if (q) {
+    body += '<div class="h-sect">' + list.length + " product" + (list.length === 1 ? "" : "s") + "</div>";
+    body += list.length ? '<div class="rows">' + list.map(function (p) { return docLine(p, docLangFor(p), true); }).join("") + "</div>" : '<div class="empty">No document matches “' + esc(S.docQ) + "”.</div>";
+    return { title: "Documents", sub: "Saved first · SAIER database", actions: qrBtn(), body: body };
+  }
+  if (NATIVE && S.docFam === "all") {
+    body += '<div class="h-sect">Saved on this phone<span class="r">' + (ids.length ? ids.length + " · " + fmtMB(savedBytes()) : "") + "</span></div>";
+    if (!ids.length) body += '<div class="card tint small" style="margin:0">Nothing saved yet. Tap ' + ic("dl", "xs") + " next to a data sheet: it stays on the phone and opens instantly, also without internet.</div>";
+    else {
+      body += '<div class="rows">' + ids.slice(0, S.showAllSaved ? 999 : 4).map(function (id) { var s = S.saved2[id]; return docLine(PROD[s.pid], s.lang, true); }).join("") + "</div>";
+      if (ids.length > 4) body += '<button class="linkb" data-act="toggleSaved">' + (S.showAllSaved ? "Show less" : "Show all " + ids.length) + "</button>";
+    }
+  }
+  body += '<div class="h-sect">' + (S.docFam === "all" ? "Database" : famName(S.docFam)) + '<span class="r">' + NDOCS + " PDFs · EN · DE · FR</span></div>";
+  FAMS.forEach(function (f) {
+    var ps = list.filter(function (p) { return p.fam === f.id; }); if (!ps.length) return;
+    body += '<div class="small" style="margin:12px 0 2px;font-weight:600;color:var(--ink)">' + f.name + '</div><div class="rows">' + ps.map(function (p) {
+      var ls = DOC_LANGS.filter(function (l) { return p.langs[l]; }), have = ls.filter(function (l) { return S.saved2[docKey(p, l)]; }).length;
+      return '<button class="row" data-act="openProd" data-arg="' + p.id + '"><span class="ico-tile">' + ic(FAM_ICON[p.fam] || "doc") + '</span><span class="tx"><span class="t">' + esc(p.name) + '</span><span class="s">Data sheet · ' + ls.join(" · ") + (have ? ' · <b style="color:var(--ok)">' + have + " saved</b>" : "") + "</span></span>" + ic("chev", "s chev") + "</button>";
+    }).join("") + "</div>";
+  });
+  body += '<p class="note">' + (NATIVE ? "The list works offline. Opening a data sheet that is not saved needs internet; saved ones open without." : "Data sheets open on saier.eu. In the Android app they open inside the app and can be saved for offline use.") + "</p>";
+  return { title: "Documents", sub: NATIVE ? "Saved first · SAIER database" : NDOCS + " data sheets · saier.eu", actions: qrBtn(), body: body };
+};
+VIEWS.prod = function (p) {
+  var pr = PROD[p.id], ls = DOC_LANGS.filter(function (l) { return pr.langs[l]; }).sort(function (a, b) { return (b === S.docLang) - (a === S.docLang); });
+  var body = '<div style="display:flex;gap:12px;align-items:center"><span class="ico-tile red" style="width:52px;height:52px">' + ic(FAM_ICON[pr.fam] || "doc") + '</span><div><div style="font-size:21px;font-weight:600;color:var(--ink);line-height:1.2">' + esc(pr.name) + '</div><div class="small" style="margin:2px 0 0">' + esc(famName(pr.fam)) + "</div></div></div>";
+  body += '<div class="h-sect">Documents<span class="r">Your language: <b style="color:var(--ink)">' + S.docLang + "</b></span></div><div class='rows'>" + ls.map(function (l) { return docLine(pr, l, false); }).join("") + "</div>";
+  var missing = ls.filter(function (l) { return !S.saved2[docKey(pr, l)]; });
+  if (NATIVE && missing.length > 1 && online()) body += '<div class="btns"><button class="btn" data-act="pdfSaveAll" data-arg="' + pr.id + '">' + ic("dl", "s") + "Save all " + missing.length + " languages</button></div>";
+  if (pr.fam === "mpx") {
+    var vs = VIDEOS.filter(function (v) { return v.src; });
+    body += '<div class="h-sect">Videos<span class="r">MPX family</span></div><div class="vgrid">' + vs.map(videoCard).join("") + "</div>";
+  }
+  return { title: esc(pr.name), sub: "Documents", body: body };
+};
+
+/* ---- in-app PDF viewer (Android app) */
+var PDFJS = null, PDFDOC = {};
+function pdfLib() {
+  if (PDFJS) return Promise.resolve(PDFJS);
+  return import("./pdfjs/pdf.min.mjs").then(function (m) { m.GlobalWorkerOptions.workerSrc = "./pdfjs/pdf.worker.min.mjs"; PDFJS = m; return m; });
+}
+function pdfSource(id) {                                 /* saved copy, else download into the cache folder first */
+  if (S.saved2[id]) return FS.bytes(docPath(id), "DATA");
+  if (!online()) return Promise.reject(new Error("No internet, and this data sheet is not saved on the phone."));
+  var url = DOC_URL + id;
+  FS_PROG[url] = function (f) { var e = $("#pdfProg"); if (e) e.textContent = Math.round(f * 100) + " %"; };
+  return FS.download(url, docPath(id), "CACHE").then(function () { delete FS_PROG[url]; return FS.bytes(docPath(id), "CACHE"); });
+}
+function pdfFind(id) { for (var i = 0; i < PRODS.length; i++) for (var l in PRODS[i].langs) if (String(PRODS[i].langs[l]) === String(id)) return { p: PRODS[i], lang: l }; return null; }
+VIEWS.pdf = function (p) {
+  var f = pdfFind(p.id), sv = S.saved2[p.id], z = p.zoom || 1;
+  var acts = '<button class="icob" data-act="pdfZoom" aria-label="Zoom">' + ic(z > 1 ? "down" : "plus") + "</button>" +
+    (sv ? '<button class="icob on" data-act="pdfRemove" data-arg="' + p.id + '" aria-label="Remove from phone">' + ic("check") + "</button>" : '<button class="icob" data-act="pdfSave" data-arg="' + p.id + '" aria-label="Save to phone">' + ic("dl") + "</button>");
+  var body = '<div class="pdfbar">' + (sv ? '<span class="pill st-ok">' + ic("check") + "On this phone · works offline</span>" : '<span class="pill st-info">' + ic("globe") + "From saier.eu" + (S.dlp[p.id] != null ? " · saving…" : "") + "</span>") + "</div>" +
+    '<div id="pdfPages" class="pdfpages' + (z > 1 ? " zoomed" : "") + '"><div class="empty"><span class="spin"></span><p>Opening the data sheet… <span id="pdfProg"></span></p></div></div>';
+  return { title: f ? esc(f.p.name) : "Data sheet", sub: "Data sheet · " + (f ? f.lang : ""), actions: acts, body: body, after: function () { pdfShow(p); } };
+};
+function pdfShow(p) {
+  var id = String(p.id), box = $("#pdfPages"); if (!box) return;
+  S.recent[id] = Date.now(); store.set("recent", S.recent);
+  var load = PDFDOC[id] ? Promise.resolve(PDFDOC[id]) : Promise.all([pdfLib(), pdfSource(id)]).then(function (r) { return r[0].getDocument({ data: new Uint8Array(r[1]) }).promise; }).then(function (d) { PDFDOC[id] = d; return d; });
+  load.then(function (doc) {
+    if (top().v !== "pdf" || String(top().p.id) !== id) return;
+    box = $("#pdfPages"); if (!box) return;
+    box.innerHTML = "";
+    var w = box.clientWidth || 360, dpr = Math.min(window.devicePixelRatio || 1, 3), z = p.zoom || 1, n = doc.numPages;
+    function page(i) {
+      if (i > n) return;
+      return doc.getPage(i).then(function (pg) {
+        var vp1 = pg.getViewport({ scale: 1 }), scale = (w * z) / vp1.width, vp = pg.getViewport({ scale: scale * dpr });
+        var c = document.createElement("canvas"); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.style.width = Math.floor(vp.width / dpr) + "px"; c.style.height = Math.floor(vp.height / dpr) + "px"; c.setAttribute("aria-label", "Page " + i + " of " + n);
+        box.appendChild(c);
+        return pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise.then(function () { return page(i + 1); });
+      });
+    }
+    return page(1).then(function () { var s = document.createElement("p"); s.className = "small"; s.style.textAlign = "center"; s.textContent = n + (n === 1 ? " page" : " pages"); box.appendChild(s); });
+  }).catch(function (e) {
+    var b = $("#pdfPages"); if (b) b.innerHTML = '<div class="lockbox errbox">' + ic("alert", "s") + "<span>The data sheet could not be opened: " + esc(e && e.message || e) + '</span></div><div class="btns"><a class="btn" href="' + DOC_URL + id + '" target="_blank" rel="noopener">' + ic("globe", "s") + "Open on saier.eu instead</a></div>";
+  });
+}
+function pdfSave(id) {
+  var f = pdfFind(id); if (!f || S.saved2[id] || S.dlp[id] != null) return Promise.resolve();
+  S.dlp[id] = 0; render();
+  var url = DOC_URL + id, done = function (size) { delete S.dlp[id]; S.saved2[id] = { pid: f.p.id, lang: f.lang, size: size || 0, at: Date.now() }; store.set("saved2", S.saved2); };
+  var job = PDFDOC[id] ? FS.copy(docPath(id), "CACHE", docPath(id), "DATA").catch(function () { return FS.download(url, docPath(id), "DATA"); }) : (function () {
+    FS_PROG[url] = function (fr) { S.dlp[id] = fr; var e = $("#dl-" + id); if (e) e.innerHTML = ringSvg(fr); };
+    return FS.download(url, docPath(id), "DATA").then(function (r) { delete FS_PROG[url]; return r; });
+  })();
+  return job.then(function () { return FS.stat(docPath(id), "DATA").then(function (s) { return s.size; }, function () { return 0; }); })
+    .then(function (size) { done(size); render(); toast(f.p.name + " " + f.lang + " saved on this phone"); })
+    .catch(function (e) { delete S.dlp[id]; delete FS_PROG[url]; render(); toast("Saving failed: " + (e && e.message || e)); });
+}
+
+/* ---- videos */
+function videoCard(v) {
+  var ready = !!v.src;
+  return '<button class="vcard' + (ready ? "" : " planned") + '" data-act="openVideo" data-arg="' + v.id + '">' +
+    (ready ? '<span class="vthumb" style="background-image:url(' + v.poster + ')"><span class="vplay">' + ic("play") + "</span><span class=\"vdur\">" + v.dur + "</span></span>" : '<span class="vthumb ph"><span class="vid">' + v.id + '</span><span class="vdur">' + v.dur + "</span></span>") +
+    '<span class="vt">' + esc(v.title) + '</span><span class="vs">' + (ready ? '<b style="color:var(--ok)">Ready</b>' : "Planned") + " · " + esc(v.cat) + (v.ppe ? " · PPE" : "") + "</span></button>";
+}
+function videosHome() {
+  var ready = VIDEOS.filter(function (v) { return v.src; }), planned = VIDEOS.filter(function (v) { return !v.src; });
+  var body = libSeg();
+  body += '<div class="h-sect">Ready to watch<span class="r">' + ready.length + " videos · on this phone</span></div><div class=\"vgrid\">" + ready.map(videoCard).join("") + "</div>";
+  body += '<div class="h-sect">MPX video series<span class="r">' + planned.length + " in production</span></div><div class=\"vgrid\">" + planned.map(videoCard).join("") + "</div>";
+  body += '<p class="note">Short, hands-only videos of about one minute each, in English with Turkish and German subtitles planned. ' + (NATIVE ? "The ready videos are part of the app and play without internet. New videos will be downloadable for offline viewing." : "In the Android app they play without internet.") + "</p>";
+  return { title: "Videos", sub: "MPX installation and service", actions: qrBtn(), body: body };
+}
+VIEWS.video = function (p) {
+  var v = VID[p.id], i = VIDEOS.indexOf(v), next = VIDEOS[i + 1];
+  var body = v.src ? '<video class="vplayer" controls playsinline preload="metadata" poster="' + v.poster + '" src="' + v.src + '"></video>' : '<div class="vthumb ph big"><span class="vid">' + v.id + '</span><span class="vdur">In production</span></div>';
+  if (v.warn) body += '<div class="lockbox errbox" style="margin-top:12px">' + ic("alert", "s") + "<span><b>Safety:</b> " + esc(v.warn) + (v.ppe ? ". Wear " + esc(v.ppe.toLowerCase()) : "") + ".</span></div>";
+  else if (v.ppe) body += '<p class="note">Wear ' + esc(v.ppe.toLowerCase()) + ".</p>";
+  body += '<dl class="kv" style="margin-top:14px"><dt>Topic</dt><dd>' + esc(v.cat) + "</dd><dt>For</dt><dd>" + esc(v.aud) + "</dd><dt>Length</dt><dd>" + esc(v.dur) + "</dd>" + (v.src ? "<dt>On this phone</dt><dd>" + (NATIVE ? "Yes · " + fmt1(v.mb) + " MB · plays offline" : "In the Android app") + "</dd>" : "") + "</dl>";
+  body += '<div class="h-sect">Key message</div><p style="margin:0;color:var(--ink)">' + esc(v.text) + '</p><p class="small">' + esc(v.note) + "</p>";
+  if (next) body += '<div class="h-sect">Next</div><div class="rows"><button class="row" data-act="openVideo" data-arg="' + next.id + '"><span class="ico-tile">' + ic("play") + '</span><span class="tx"><span class="t">' + esc(next.title) + '</span><span class="s">' + (next.src ? "Ready" : "Planned") + " · " + esc(next.dur) + "</span></span>" + ic("chev", "s chev") + "</button></div>";
+  return { title: esc(v.id + " · " + v.title), sub: esc(v.cat), body: body };
+};
+Object.assign(ACT, {
+  libTab: function (a) { S.libTab = a; store.set("libTab", a); S.stack = []; render(false); },
+  docFam: function (a) { S.docFam = a; render(); },
+  openProd: function (a) { push("prod", { id: a }); },
+  toggleSaved: function () { S.showAllSaved = !S.showAllSaved; render(); },
+  pdfOpen: function (a) { push("pdf", { id: String(a), zoom: 1 }); },
+  pdfSave: function (a) { pdfSave(String(a)); },
+  pdfSaveAll: function (a) { var p = PROD[a]; DOC_LANGS.filter(function (l) { return p.langs[l] && !S.saved2[docKey(p, l)]; }).reduce(function (pr, l) { return pr.then(function () { return pdfSave(docKey(p, l)); }); }, Promise.resolve()); },
+  pdfRemove: function (a) { var id = String(a); FS.remove(docPath(id), "DATA").catch(function () {}); delete S.saved2[id]; store.set("saved2", S.saved2); render(); toast("Removed from this phone"); },
+  pdfZoom: function () { var t = top(); t.p.zoom = (t.p.zoom || 1) > 1 ? 1 : 2; render(); },
+  openVideo: function (a) { push("video", { id: a }); }
+});
+
+
 if (CAP) {
   document.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest('a[href^="http"]');

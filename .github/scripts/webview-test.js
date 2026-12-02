@@ -1,4 +1,4 @@
-// Drives the app's WebView on the emulator through Chrome DevTools and records what happens.
+// Drives the app's WebView on the emulator (Playwright Android) and records what happens.
 const { _android: android } = require('playwright-core');
 const { execSync } = require('child_process');
 const fs = require('fs');
@@ -8,7 +8,8 @@ const out = [];
 const log = (...a) => { const s = a.join(' '); console.log(s); out.push(s); };
 const shot = n => { try { execSync(`adb exec-out screencap -p > shots/${n}.png`); } catch (e) { log('screenshot failed', n); } };
 const save = () => fs.writeFileSync('shots/results.txt', out.join('\n') + '\n');
-const bar = async p => ((await p.textContent('#appbar')) || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+const bar = async p => ((await p.textContent('#appbar')) || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (await p.evaluate(fn).catch(() => false)) return true; await wait(250); } return false; };
 
 (async () => {
   shot('00_launch');
@@ -17,73 +18,58 @@ const bar = async p => ((await p.textContent('#appbar')) || '').replace(/\s+/g, 
   const webview = await device.webView({ pkg: 'eu.saier.mobile.concept' }, { timeout: 60000 });
   const page = await webview.page();
   await wait(2500);
-  log('1. App started:', page.url());
-  log('   Native app:', await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform())));
-  log('   Native HTTP active:', await page.evaluate(() => typeof window.CapacitorWebFetch === 'function'));
-  log('   Screen:', await bar(page), '|', await page.$$eval('.docrow', r => r.length), 'data sheet rows');
+  log('1. App started:', page.url(), '| native', await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform())));
+  log('   Documents:', await bar(page), '|', await page.$$eval('[data-act="openProd"]', r => r.length), 'products');
   shot('01_documents');
 
+  // data sheet: save natively from saier.eu, then open in the app with PDF.js
+  await page.click('[data-act="openProd"]'); await wait(800);
+  await page.click('[data-act="pdfSave"]');
+  const saved = await until(page, () => !!document.querySelector('.dlb.done'), 30000);
+  log('2. Data sheet saved on the phone:', saved, '|', ((await page.textContent('.rows .row .s').catch(() => '')) || '').trim());
+  shot('02_product_saved');
+  await page.click('.dlb.done');
+  const drawn = await until(page, () => document.querySelectorAll('#pdfPages canvas').length > 0, 30000);
+  await wait(1500);
+  log('   Opened in the app:', drawn, '|', await page.$$eval('#pdfPages canvas', c => c.length), 'page(s) drawn |', ((await page.textContent('#pdfPages').catch(() => '')) || '').replace(/\s+/g, ' ').trim().slice(0, 120));
+  shot('03_pdf_viewer');
+  sh('adb shell input keyevent 4'); await wait(800); sh('adb shell input keyevent 4'); await wait(800);
+  log('   Back on:', await bar(page));
+  shot('04_docs_saved_first');
+
+  // videos
+  await page.click('[data-act="libTab"][data-arg="videos"]'); await wait(800);
+  shot('05_videos');
+  await page.click('[data-act="openVideo"][data-arg="V06"]'); await wait(1500);
+  const v = await page.evaluate(() => new Promise(r => { const el = document.querySelector('video'); if (!el) return r('no video element'); const done = () => r('readyState ' + el.readyState + ', ' + (el.duration || 0).toFixed(1) + ' s'); if (el.readyState >= 1) done(); else { el.addEventListener('loadedmetadata', done); setTimeout(done, 8000); } }));
+  log('3. Video V06:', v);
+  await page.evaluate(() => { const el = document.querySelector('video'); if (el) { el.muted = true; el.play().catch(() => {}); } }); await wait(2500);
+  log('   Playing:', await page.evaluate(() => { const el = document.querySelector('video'); return el ? (el.currentTime > 0.2 ? 'yes, ' + el.currentTime.toFixed(1) + ' s' : 'no, ' + el.currentTime) : 'none'; }));
+  shot('06_video');
+  sh('adb shell input keyevent 4'); await wait(800);
+  await page.click('[data-act="libTab"][data-arg="docs"]'); await wait(500);
+
+  // service: the USB plugin answers (no adapter on the emulator)
+  await page.click('[data-act="tab"][data-arg="svc"]'); await wait(600);
+  await page.click('[data-act="usbConnect"]');
+  await until(page, () => !!document.querySelector('.errbox') || !!document.querySelector('.devhead'), 15000);
+  log('4. Service, Connect without an adapter:', ((await page.textContent('.errbox').catch(() => 'no message')) || '').trim());
+  shot('07_service');
+
+  // SDDB live: server reached?
   await page.click('[data-act="tab"][data-arg="sys"]'); await wait(800);
-  shot('02_my_systems');
-  await page.fill('#lv-tenant', 'emulator-test');
-  await page.fill('#lv-user', 'test');
-  await page.fill('#lv-pw', 'not-a-real-password');
+  log('5. Sample data offered in the app:', !!(await page.$('[data-act="demoStart"]')));
+  await page.fill('#lv-tenant', 'emulator-test'); await page.fill('#lv-user', 'test'); await page.fill('#lv-pw', 'not-a-real-password');
   await page.click('[data-act="liveSignIn"]');
   await page.waitForSelector('.errbox', { timeout: 30000 }).catch(() => {});
-  const ans = await page.textContent('.errbox').catch(() => null);
-  log('2. SDDB live, sign-in with a made-up account:', (ans || 'no answer').trim());
-  shot('03_sddb_answer');
+  log('   SDDB live, made-up account:', ((await page.textContent('.errbox').catch(() => null)) || 'no answer').trim());
+  shot('08_sddb_answer');
 
-  const { SDDB_TENANT: T, SDDB_USER: U, SDDB_PASSWORD: PW } = process.env;
-  if (T && U && PW) {
-    const settle = async () => { for (let i = 0; i < 60; i++) { if (!(await page.$('.spin'))) return; await wait(500); } };
-    const err = async () => ((await page.textContent('.errbox').catch(() => '')) || '').trim();
-    await page.fill('#lv-tenant', T); await page.fill('#lv-user', U); await page.fill('#lv-pw', PW);
-    await page.click('[data-act="liveSignIn"]');
-    for (let i = 0; i < 60 && !(await page.$('.livebar')) && !(await page.$('.errbox')); i++) await wait(500);
-    await settle();
-    if (await page.$('.livebar')) {
-      const n = await page.$$eval('[data-act="liveDev"]', r => r.length);
-      const kpi = await page.$$eval('.kpi', k => k.map(x => x.innerText.replace(/\s+/g, ' ').trim()).join(' | '));
-      log('2b. SDDB live with the real account: signed in,', n, 'installations listed |', kpi, '|', await err() || 'no error');
-      shot('07_live_installations');
-      if (n) {
-        await page.click('[data-act="liveDev"]'); await wait(500); await settle();
-        log('    Installation:', await bar(page), '| Status:', (await err()) || 'loaded');
-        shot('08_live_status');
-        for (const [t, nm] of [['wash', '09_live_washes'], ['alarm', '10_live_alarms'], ['cost', '11_live_costs'], ['info', '12_live_details']]) {
-          await page.click(`[data-act="ldevTab"][data-arg="${t}"]`); await wait(500); await settle();
-          const k = await page.$$eval('.kpi', k => k.map(x => x.innerText.replace(/\s+/g, ' ').trim()).join(' | ')).catch(() => '');
-          log(`    ${t}:`, (await err()) || 'loaded', k ? '| ' + k : '');
-          shot(nm);
-        }
-        sh('adb shell input keyevent 4'); await wait(800);
-      }
-      await page.click('[data-act="liveOut"]'); await wait(800);
-      log('    Signed out:', await bar(page));
-    } else log('2b. SDDB live with the real account: NOT signed in:', await err());
-  } else log('2b. SDDB live with a real account: skipped (no SDDB secrets in the repository)');
-
-  await page.click('[data-act="demoStart"]'); await wait(500);
-  await page.click('[data-act="signIn"]'); await wait(800);
-  await page.click('[data-act="openDev"]'); await wait(800);
-  const b1 = await bar(page);
-  await page.evaluate(() => document.activeElement && document.activeElement.blur()); await wait(800);
-  const kb = /mInputShown=true/.test(sh('adb shell dumpsys input_method'));
-  if (kb) { sh('adb shell input keyevent 111'); await wait(800); }
-  sh('adb shell input keyevent 4'); await wait(1000);
-  const b2 = await bar(page);
-  log('3. Back button:', JSON.stringify(b1), '->', JSON.stringify(b2));
-  shot('04_after_back');
-
-  await page.click('[data-act="tab"][data-arg="docs"]'); await wait(600);
-  await page.click('.docrow a.linkrow', { noWaitAfter: true }); await wait(6000);
-  shot('05_data_sheet');
-  const top = sh('adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity" || true');
-  log('4. Data sheet opened in:', top.replace(/\s+/g, ' '));
-  sh('adb shell input keyevent 4'); await wait(2000);
-  log('   Back in the app:', await bar(page).catch(() => 'not visible'));
-  shot('06_back_in_app');
+  // back button: from My systems to Documents, then exit
+  await page.evaluate(() => document.activeElement && document.activeElement.blur()); await wait(600);
+  if (/mInputShown=true/.test(sh('adb shell dumpsys input_method'))) { sh('adb shell input keyevent 111'); await wait(800); }
+  const b1 = await bar(page); sh('adb shell input keyevent 4'); await wait(1000);
+  log('6. Back button:', JSON.stringify(b1), '->', JSON.stringify(await bar(page)));
   save();
   await device.close().catch(() => {});
 })().catch(e => { log('TEST ERROR:', e.message); save(); process.exit(1); });
