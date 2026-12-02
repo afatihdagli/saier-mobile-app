@@ -551,6 +551,22 @@ a.linkrow:hover .t{text-decoration:underline}
 .login .hero svg.i{width:44px;height:44px;color:var(--red)}
 .ustep{margin:14px 0 0;padding-left:22px;color:var(--text);font-size:14.5px;line-height:1.45}
 .ustep li{margin:0 0 8px;padding-left:4px}
+/* v0.6 · My systems */
+.kpi.inc .n{color:var(--inc)}
+button.kpi{font:inherit;text-align:left;cursor:pointer;width:100%}
+.kpi.sel{outline:2px solid var(--ink);outline-offset:-2px}
+.sortbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0}
+.sortbar label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:0 4px 0 10px;background:#fff;color:var(--muted)}
+.sortbar select{border:0;background:transparent;font:inherit;font-size:13.5px;color:var(--ink);padding:7px 6px;max-width:170px}
+.sortbar .chip{margin:0}
+.range{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.range label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+.tabs.scroll{overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap}
+.tabs.scroll::-webkit-scrollbar{display:none}
+.tabs.scroll button{flex:none}
+.row .cnt{flex:none;min-width:28px;text-align:right;font-weight:700;color:var(--ink)}
+.wrow .pill{flex:none;align-self:center}
+.wrow .tx .s+.s{margin-top:1px}
 
 /* Android app: always full screen, the system draws the status bar */
 html,body{height:100%;background:#fff}
@@ -666,7 +682,7 @@ var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
 var KEY = "saierAppProto_v2_";
 var APP = { v: "0.6", date: "2 December 2026" };
 var CHANGES = [
-  ["0.6", "2 Dec 2026", ["Service: real USB connection to the dosing system (optical adapter), read only: device type, firmware, name, clock, counters, status, communication log", "Documents redesigned: saved first, data sheets open inside the app and can be saved for offline use", "Videos: the MPX video series, two ready videos play offline", "Android app shows only real data: the sample organisation stays in the web concept"]],
+  ["0.6", "2 Dec 2026", ["Service: real USB connection to the dosing system (optical adapter), read only: device type, firmware, name, clock, counters, status, communication log", "Documents redesigned: saved first, data sheets open inside the app and can be saved for offline use", "Videos: the MPX video series, two ready videos play offline", "My systems: sort and group (needs attention first, customer, place, device type, status), period of 7 / 30 / 90 days or your own dates", "Washes, alarms and trends analysed with the Report Generator V1.30 rules, for SDDB live and export files", "Android app shows only real data: the sample organisation stays in the web concept"]],
   ["0.5.1", "1 Dec 2026", ["Android: SDDB live connects (sddb.eu leaves out part of its certificate chain; the app now knows the missing Sectigo certificate)", "Android: back button and data sheet links work through the app’s own bridge"]],
   ["0.5", "1 Dec 2026", ["Android app: SDDB live works directly on the phone, without browser limits", "Android back button follows the app’s own navigation", "Data sheets open in the phone’s browser"]],
   ["0.4", "16 Nov 2026", ["Documents: the real SAIER data sheets from saier.eu (113 PDFs, EN/DE/FR), pin the ones you use", "My systems: choose the data source: SDDB live, an SDDB export file or sample data", "SDDB live: sign in, installations, status, washes, alarms, costs (desktop file)", "SDDB export file: washes, alarms and events from the real file, also in the link"]],
@@ -2380,7 +2396,7 @@ S.saved2 = store.get("saved2", {});                      /* saier doc id -> { pi
 S.dlp = {};                                               /* saier doc id -> fraction while downloading */
 S.showAllSaved = false;
 function docKey(p, l) { return String(p.langs[l]); }
-function docPath(id) { return "datasheets/" + id + ".pdf"; }
+function docPath(id) { return "ds-" + id + ".pdf"; }        /* flat names: the download call does not create folders */
 function savedList() { return Object.keys(S.saved2).filter(function (id) { return PROD[S.saved2[id].pid]; }).sort(function (a, b) { return (S.recent[b] || S.saved2[b].at) - (S.recent[a] || S.saved2[a].at); }); }
 function savedBytes() { return Object.keys(S.saved2).reduce(function (s, id) { return s + (S.saved2[id].size || 0); }, 0); }
 function ringSvg(f) { var c = 2 * Math.PI * 18; return '<svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" stroke="var(--line)"/><circle cx="20" cy="20" r="18" stroke="var(--inc)" stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - (f || 0))).toFixed(1) + '"/></svg>'; }
@@ -2537,6 +2553,769 @@ Object.assign(ACT, {
   pdfRemove: function (a) { var id = String(a); FS.remove(docPath(id), "DATA").catch(function () {}); delete S.saved2[id]; store.set("saved2", S.saved2); render(); toast("Removed from this phone"); },
   pdfZoom: function () { var t = top(); t.p.zoom = (t.p.zoom || 1) > 1 ? 1 : 2; render(); },
   openVideo: function (a) { push("video", { id: a }); }
+});
+
+/* ================================================================ Report Generator V1.30 analysis engine (verbatim port)
+   Source: Saier_Report_Generator_V1.30.html (Fatih, 2 Dec 2026): parsing, event semantics, alarms, washes (finished / incomplete / cancelled
+   with reasons), pressure, water depot and delays. Times are wall-clock times stored as UTC (as in the Report Generator). */
+var RG = (function () {
+  var FIN = "Finished", INC = "Finished (incomplete)", CAN = "Cancelled";
+  var WINDOW_MS = 2 * 3600 * 1000;               // a cancel / new program counts for a wash up to 2 h after its last dosing signal
+  var STEP_SHARE = 0.15, STEP_MIN = 2;           // a step is "normal" for a program if it is in >= 15 % of its washes (and at least 2)
+  var PROD_SHARE = 0.5;                          // a chemical is "normal" for a step if it is dosed in >= 50 % of that step's runs
+  var PAGE = 500;                                // rows added per "Show more"
+  var REASONS = {
+    power: "Power interrupted while dosing program(s) were active",
+    water: "Water error – maximum waiting time set in the SSC software exceeded",
+    new_program: "New program selected – on the formula selector if one is used, otherwise on the washing machine",
+    manual: "Cancelled by the operator on the formula selector"
+  };
+  var REASON_ORDER = ["power", "water", "new_program", "manual"], REASON_ALWAYS = ["power", "water", "new_program"];   // always offered, even with 0 washes
+  var SHORT = { power: "Power interrupted", water: "Water error", new_program: "New program selected", manual: "Cancelled on formula selector" };
+  var pad = function (n) { return String(n).padStart(2, "0"); };
+  var dmy = function (k) { return k.slice(8, 10) + "." + k.slice(5, 7) + "." + k.slice(0, 4); };
+  var hms = function (ts) { var d = new Date(ts); return pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) + ":" + pad(d.getUTCSeconds()); };
+  var dur = function (ms) { var s = Math.round(ms / 1000); if (s < 60) return s + " s"; var m = Math.round(s / 60); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + pad(m % 60) + " min"; };
+  function parse(lines) {
+    var meta = { model: "", firmware: "", serial: "", products: [] }, li = -1;
+    for (var i = 0; i < lines.length; i++) { if (/^\s*date\s*;\s*time\s*;/i.test(lines[i])) { li = i; break; } }
+    if (li < 0) throw new Error("the column legend line (Date;Time;Counter;Event number; …) was not found");
+    var afterProducts = false;
+    lines.slice(0, li).forEach(function (l) {
+      var p = l.split(";"), k = (p[0] || "").trim().toLowerCase();
+      if (k.indexOf("device type") === 0) { meta.model = (p[1] || "").trim(); afterProducts = false; }
+      else if (k.indexOf("firmware") === 0) { meta.firmware = (p[1] || "").trim(); afterProducts = false; }
+      else if (k.indexOf("serial") === 0) { meta.serial = (p[1] || "").trim(); afterProducts = false; }
+      else if (k === "products") { afterProducts = true; }
+      else if (afterProducts && l.trim()) { meta.products.push(l.trim()); }
+    });
+    var cols = lines[li].split(";").map(function (c) { return c.trim().toLowerCase(); });
+    var ix = function (re, dflt) { var i = cols.findIndex(function (c) { return re.test(c); }); return i >= 0 ? i : dflt; };
+    var C = { date: ix(/^date/, 0), time: ix(/^time/, 1), counter: ix(/counter/, 2), num: ix(/event number|number/, 3), idx: ix(/^index/, 4), val: ix(/^value/, 5), grp: ix(/group/, 6), desc: ix(/descr/, 7) };
+    var last = Math.max(C.date, C.time, C.counter, C.num, C.idx, C.val, C.grp, C.desc);
+    var ev = [], skipped = 0;
+    for (var j = li + 1; j < lines.length; j++) {
+      var line = lines[j]; if (!line || !line.trim()) continue;
+      var p = line.split(";");
+      var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((p[C.date] || "").trim()), t = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec((p[C.time] || "").trim());
+      if (!m || !t) { skipped++; continue; }
+      var desc = (C.desc === last ? p.slice(C.desc).join(";") : (p[C.desc] || "")).trim();
+      ev.push({ key: m[1] + "-" + m[2] + "-" + m[3], time: pad(+t[1]) + ":" + t[2] + ":" + (t[3] || "00"),
+                ts: Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2], +(t[3] || 0)), n: ev.length,
+                counter: (p[C.counter] || "").trim(), num: parseInt(p[C.num], 10), idx: parseInt(p[C.idx], 10),
+                val: (p[C.val] || "").trim(), grp: (p[C.grp] || "").trim(), desc: desc });
+    }
+    if (ev.length > 1 && ev[0].ts > ev[ev.length - 1].ts) ev.reverse();            // newest-first export
+    ev.sort(function (a, b) { return a.ts - b.ts || a.n - b.n; });                 // stable: file order inside one second
+    ev.forEach(function (e, i) { e.n = i; var d = DOSE_RE.exec(e.grp); e.dk = d ? (d[1].toLowerCase() === "start" ? "s" : "e") : ""; e.dm = d ? d[2].trim() : ""; });
+    resolveMachines(ev);
+    ev.forEach(function (e) { e.cat = categorize(e); });
+    return { meta: meta, events: ev, skipped: skipped };
+  }
+  // ------------------------------------------------------------ what an event is (real SDDB export semantics)
+  // 44 program selected · 300 program name · 46/302/4 step start / step name / dosing requirement
+  // "Start dosage MACHINE - n (xxKG)" / "End dosage …" (Index = pump, the machine is named in the group text)
+  // 45 program cancelled (new program selected) · 37 power failure, logged for every machine · 38 power failure while a dosage was running
+  var DOSE_RE = /^(start|end)\s+dosage\s+(.+)$/i;
+  var is = {
+    start:  function (e) { return e.num === 44 || /^start dosing program/i.test(e.grp); },
+    pname:  function (e) { return e.num === 300 || /^name dosing program/i.test(e.grp); },
+    sname:  function (e) { return e.num === 302 || /^name dosing step/i.test(e.grp); },
+    sstart: function (e) { return e.num === 46 || /^start dosing step/i.test(e.grp); },
+    req:    function (e) { return e.num === 4 || /^dosing requirement/i.test(e.grp); },
+    cancel: function (e) { return e.num === 45 || /^cancel dosing program$/i.test(e.grp); },
+    pfail:  function (e) { return e.num === 37 || /^cancel dosing programs due to power/i.test(e.grp); },
+    pdose:  function (e) { return e.num === 38 || /^cancel current dosing due to power/i.test(e.grp); },
+    // pressure monitoring (confirmed on real MPX Smart Plus / Titan exports only - zero occurrences on four real MPX Smart files): 130 is one daily
+    // max-pressure reading per machine (logged once at 23:59:59, Value = pressure x1000 in bar); 58/59 are instantaneous "flow reduced" events that
+    // fire during/just after a chemical dosage on that machine - neither has a repeal/acknowledgement counterpart anywhere in the real data.
+    pmon:   function (e) { return e.num === 130 || /^pressure monitoring$/i.test(e.grp); },
+    plim1:  function (e) { return e.num === 58 || /^pressure limit 1 exceeded$/i.test(e.grp); },
+    plim2:  function (e) { return e.num === 59 || /^pressure limit 2 exceeded$/i.test(e.grp); },
+    // water depot flush time (confirmed on every real file on hand, all device families - Smart, Smart Plus, Titan): one daily reading per machine
+    // (logged once at 23:59:59, Index = machine slot, Value = seconds), PLUS one extra daily row with Index 15 / Description "All machines" - the
+    // device's own separately-tracked reference/compensation figure (verified: not a simple average of that day's per-machine readings).
+    wdep:   function (e) { return e.num === 128 || /^pumping time water depot/i.test(e.grp); },
+    // water: not seen in the sample file - wording taken from the MPX error guide ("Error water supply check"; after the maximum waiting time the system cancels all dosing programs)
+    wcancel: function (e) { return /cancel.*water|water.*cancel/i.test(e.grp); },
+    werror:  function (e) { return e.num !== 0 && /water supply|no water|water inlet|wasser(zufuhr|versorgung|mangel|fehler)/i.test(e.grp) && !/repealed|aufgehoben|cleared/i.test(e.grp); },
+    // not seen in the sample file either (exact wording assumed): "No rinse water" = not enough water at first, "Error acknowledged water" = water is back
+    // (SAIER: within 120 s); "Deactivated" / "Activated" = system put into standby / switched on again. They are alarms only, they do not cancel washes.
+    norinse:  function (e) { return /no rinse water/i.test(e.grp + " " + e.desc); },
+    ackwater: function (e) { var t = e.grp + " " + e.desc; return /acknowledg/i.test(t) && /water/i.test(t); },
+    deact:    function (e) { return /deactivat|deaktivier|stand-?by/i.test(e.grp.toLowerCase() === "event" ? e.desc : e.grp); },
+    act:      function (e) { var t = e.grp.toLowerCase() === "event" ? e.desc : e.grp; return !/deactivat|deaktivier|stand-?by/i.test(t) && /\bactivat|aktiviert/i.test(t); }
+  };
+  function categorize(e) {
+    var g = e.grp.toLowerCase();
+    if (is.start(e) || is.pname(e) || is.sname(e) || is.sstart(e) || is.req(e) || e.dk) return "process";      // the wash itself
+    if (is.cancel(e) || is.pfail(e) || is.pdose(e) || is.wcancel(e) || is.werror(e) || is.norinse(e) || is.plim1(e) || is.plim2(e) || ((is.ackwater(e) || is.deact(e) || is.act(e)) && !/repealed/i.test(g))) return "error";
+    if (/counter|zähler|zaehler|dosed amount|\[imp\]/.test(g)) return "counter";
+    if (e.num === 0 || is.pmon(e) || /new date|daily|pumping time|operating time|runtime|day change|midnight/.test(g)) return "daily";
+    if (/error|fault|failure|alarm|warning|empty|hose|blockage|time-?out|fehler|störung|cancel|abort|abbruch|repealed|rupture|overflow|level control|deactivated|wrong.*code|code number|no mpx master|^event$/.test(g) || /power supply|mains/.test(e.desc.toLowerCase())) return "error";
+    return "process";
+  }
+  function resolveMachines(ev) {                    // sets e.mach on every event (which machine/slot it belongs to), scanning the file once in
+    // chronological order. Most event types carry their own machine slot in Index and are unambiguous (e.mach = e.idx). A "Start/End dosage"
+    // event never does - Index there is the pump/product, and the machine is only named in the group text ("Start dosage MIELE"). A fixed
+    // name -> slot lookup built once over the whole file works as long as every machine has a distinct name, but breaks down the moment two
+    // machines share one (confirmed on a real file - Ecolab Robinson names all 6 machines just "MIELE"): every dosage in the file would then
+    // silently land on whichever machine happened to hold that name last. Instead this tracks, as it scans forward, which same-named machine
+    // most recently had real (Index-bearing) activity, and resolves each dosage to that one - exact and free of assumption whenever names are
+    // unique (the only case tested before Robinson), and the best available signal when they collide (SDDB's export gives nothing else to go on).
+    var last = {};
+    ev.forEach(function (e) {
+      if (e.dk) e.mach = last.hasOwnProperty("m:" + e.dm) ? last["m:" + e.dm] : null;
+      else if (is.start(e) || is.pname(e) || is.sname(e) || is.sstart(e) || is.req(e) || is.cancel(e) || is.pfail(e) || is.pdose(e) || is.plim1(e) || is.plim2(e) || is.pmon(e) || is.wdep(e)) e.mach = e.idx;
+      else e.mach = e.desc && last.hasOwnProperty("m:" + e.desc) ? last["m:" + e.desc] : null;
+      if (e.desc && (is.start(e) || is.sstart(e) || is.req(e) || is.cancel(e) || is.pfail(e) || is.pdose(e) || is.plim1(e) || is.plim2(e) || is.pmon(e))) last["m:" + e.desc] = e.idx;
+    });
+  }
+  function pri(e) {                                 // order inside one second: the export is not always in the order things happened
+    if (is.cancel(e) || is.pfail(e) || is.pdose(e) || is.wcancel(e) || is.werror(e)) return 0;   // a cancel is logged just before the new program it makes room for
+    if (is.start(e)) return 1;
+    if (is.pname(e)) return 2;
+    if (is.sstart(e) || is.sname(e) || is.req(e)) return 3;
+    if (e.dk === "s") return 4;
+    if (e.dk === "e") return 5;
+    return 6;
+  }
+
+  // ------------------------------------------------------------ alarms (what the device raised, how often)
+  // The table knows every alarm of the "MPX Error Notifications" guide (plus the ones SAIER added) and always lists all of them - 0 times received if this file never logged one -
+  // so the customer can see everything the MPX is able to detect, not only what happened to occur in this file. "title" is the one name every wording variant of that alarm across
+  // different device / firmware exports is folded into, so the same conceptual alarm never shows up twice under two different spellings.
+  // sev: crit = the dosing system or its supply is affected, warn = needs attention but dosing can carry on. pin = shown first (important for the history).
+  var WATER_BACK_S = 120;                        // "No rinse water" counts as back to normal if its acknowledgement follows within this time
+  var TITLE_PDOSE = "Dosing cancelled by power failure", TITLE_PFAIL = "Power failure", TITLE_NORINSE = "No rinse water", TITLE_DEACT = "System deactivated", TITLE_ACT = "System activated";
+  var TITLE_PLIM1 = "Pressure limit 1 exceeded", TITLE_PLIM2 = "Pressure limit 2 exceeded";
+  var ALARM_INFO = [
+    { title: TITLE_PDOSE, re: /dosing cancelled by power failure|power failure while dosing/i, sev: "crit", meaning: "Power failed while a dosing program was active on the machine: the current dosing is cancelled (guide: “Power failure while dosing”). All active programs are cancelled, the system flushes after power returns and dosing does not resume.", fix: "Restart the washing program. Check the mains supply." },
+    { title: TITLE_PFAIL, re: /power failure/i, sev: "crit", meaning: "Power supply of the dosing system was lost (off / on). Active dosing programs are cancelled.", fix: "Check the mains supply, fuses and the connection of the dosing system." },
+    { title: "Error pressure sensor", re: /pressure sensor|max\.? pressure|p\s*>\s*max/i, sev: "crit", pin: true, meaning: "Pressure alarm of the dosing pump: pressure in the line to the washer too high or sensor error (guide: “P > Max Pressure Error”, MPX Smart Plus / Titan diaphragm pumps).", fix: "Check the transfer hoses for blockage or kinking. Clear the washer inlet, enlarge it if necessary, so that chemical and water flow freely." },
+    { title: TITLE_PLIM1, re: /^pressure limit 1 exceeded$/i, sev: "crit", pin: true, meaning: "Pressure in the dosing line to the machine passed the first threshold (1.5 bar / 22 psi) while dosing: the device automatically reduced the flow rate to 50% to protect the line (MPX Smart Plus / Titan diaphragm pumps only). See the Pressure Trend page for exactly when, on which machine, in which wash program and after which chemical this happened.", fix: "Check the transfer hoses and the washer inlet for narrowing, kinking or blockage. If the chemical is highly viscous or gels on contact with water, review the dosing speed and flush settings for that product." },
+    { title: TITLE_PLIM2, re: /^pressure limit 2 exceeded$/i, sev: "crit", pin: true, meaning: "Pressure in the dosing line to the machine passed the second threshold (2 bar / 30 psi) while dosing: the device automatically reduced the flow rate to 25% to protect the line (MPX Smart Plus / Titan diaphragm pumps only). See the Pressure Trend page for exactly when, on which machine, in which wash program and after which chemical this happened.", fix: "Same as Pressure limit 1, more urgent: check hoses and inlet for blockage and review the dosing/flush settings for viscous or gelling chemicals before pressure reaches the shutdown threshold (4 bar / 60 psi)." },
+    { title: TITLE_NORINSE, re: /^no rinse water$/i, sev: "crit", pin: true, meaning: "There was not enough water at first. If the water reaches the ideal level again, the device logs an acknowledgement (the report counts how many were back to normal within " + WATER_BACK_S + " seconds). If the water does not come back within the maximum waiting time set in SSC, the dosing programs are cancelled (Water error).", fix: "Check the water supply, the water level and sensors in the tank, the water inlet solenoid valve and its voltage." },
+    { title: "Error water supply check", re: /water supply/i, sev: "crit", meaning: "No water reaches the water tank. After the maximum waiting time set in SSC the system cancels all dosing programs.", fix: "Check the water supply, the water level and sensors in the tank, the inlet solenoid valve and its voltage." },
+    { title: "Level control water drain", re: /water drain/i, sev: "crit", meaning: "Little or no water is drawn from the water reservoir during pump flushing.", fix: "Check reservoir outputs, multiplexers, dosing pump, “Monitoring time for water drainage” in SSC, transfer hoses and the washer inlet. If not fixed the system is deactivated: run a flush before reactivating." },
+    { title: "Level control water overflow", re: /water overflow/i, sev: "crit", meaning: "The water reservoir is overflowing.", fix: "Check the solenoid valve (replace if it does not close) and the water supply pressure (1 to 6 bar)." },
+    { title: "Tube rupture", re: /tube rupture/i, sev: "crit", meaning: "The peristaltic pump tube is leaking (guide: “Tube rupture! Dosing pump”, MPX Solo, Duo, Smart peristaltic pump models only).", fix: "Replace the tubing, clean the pump housing, acknowledge the error, re-calibrate the chemicals in SSC and run a water calibration." },
+    { title: "Error blockage", re: /blockage/i, sev: "crit", meaning: "The multiplexer is jammed (dried-out chemical residue).", fix: "Free the multiplexer with a pin spanner, brief and gentle force." },
+    { title: "Error module", re: /error module/i, sev: "crit", meaning: "The multiplexer does not respond to the controller.", fix: "Check for liquid ingress; replace the multiplexer if there is no response (check its programming first)." },
+    { title: "Error timeout", re: /time-?out/i, sev: "crit", meaning: "The multiplexer did not reach its target position in time.", fix: "Check the multiplexer for damage or liquid ingress; replace it if it does not move freely (check its programming first)." },
+    { title: "Device error", re: /device error/i, sev: "crit", meaning: "Incorrect connection of an external bus device, or possible bus communication fault (Device: MPX = external SD bus at the main board, a multiplexer might be faulty; Device: Peri = external bus device).", fix: "Disconnect the plug connectors of the external SD bus, find the incorrectly connected or faulty bus device and replace it. Device: MPX: if the alarm continues, disconnect the internal SD bus plugs to find the faulty multiplexer." },
+    { title: "I/O Module Error", re: /i\/?o\s*module/i, sev: "crit", meaning: "No healthy connection to the I/O washer extractor interface.", fix: "Check bus cables, jumpers and the configuration in SSC." },
+    { title: "Empty signal", re: /empty signal/i, sev: "warn", meaning: "Chemical in the named container is low or the container is empty (or no suction lance, jammed level sensor, wrong SSC setting; guide: “Empty Signal!”).", fix: "Replace the container; check the suction lance, the level sensor and its SSC setting. The alarm clears itself once a full container is connected." },
+    { title: "Signal error", re: /signal error|control signal/i, sev: "warn", meaning: "Wrong signal received from the washer for a product position on the multiplexer.", fix: "Correct the washing program on the washer and check the configuration in SSC." },
+    { title: "Panel error", re: /panel error|no mpx master/i, sev: "warn", meaning: "No connection to the program selector, or it is not addressed to the washers (guide: “Panel error / No MPX Master”).", fix: "Check cables and connections, the washer number on the formula selector and the SSC configuration." },
+    { title: "Wrong Code Number!", re: /wrong.*code|code number/i, sev: "warn", meaning: "A wrong password was entered.", fix: "Enter the correct password." },
+    { title: TITLE_DEACT, re: /^system deactivated$|deactivated/i, sev: "warn", meaning: "The system was put into standby mode / disabled: no dosing until it is activated again (guide: “Deactivated”). “Longest” = the longest time until it was activated again.", fix: "Activate the system by pressing the mode button." },
+    { title: TITLE_ACT, re: /^system activated$/i, sev: "warn", noTotal: true, meaning: "The system was activated again (switched from standby to active).", fix: "" }
+  ];
+  function alarmInfo(name) {
+    for (var i = 0; i < ALARM_INFO.length; i++) if (ALARM_INFO[i].re.test(name)) return ALARM_INFO[i];
+    return { title: name, sev: "warn", meaning: "Not listed in the MPX error guide.", fix: "" };
+  }
+  function buildAlarms(ev, preseed) {                 // ev: events (already filtered by date/machine). Every "raised" event is one alarm received; its repeal/acknowledgement closes it.
+    preseed = preseed !== false;                       // preseed = list every guide alarm even at 0 - turned off for a single-machine view, where most alarm types do not apply at all
+    var A = {}, openIx = {}, open = {}, water = { inTime: 0, late: 0, orphan: 0 }, lastWhileDosing = null;
+    var get = function (info) { return (A[info.title] = A[info.title] || { title: info.title, n: 0, first: null, last: null, longest: null, active: 0, activeText: "still active at the end of the file", note: "", details: {}, occ: [], info: info }); };
+    var raise = function (a, e, detail) {               // occ: one row per "received" count, in the same order - the detail panel's #1, #2, ... list
+      a.n++; a.first = a.first == null ? e.ts : Math.min(a.first, e.ts); a.last = a.last == null ? e.ts : Math.max(a.last, e.ts);
+      if (detail) a.details[detail] = (a.details[detail] || 0) + 1;
+      a.occ.push({ ts: e.ts, where: detail || "" });
+    };
+    var closeAt = function (a, ts0, ts) { var d = ts - ts0; if (a.longest == null || d > a.longest) a.longest = d; return d; };
+    if (preseed) ALARM_INFO.forEach(function (info) { get(info); });
+    ev.forEach(function (e) {
+      if (e.cat !== "error") return;
+      if (is.cancel(e) || is.pfail(e) || is.wcancel(e)) return;               // consequences for washes: counted with the washes
+      // a generic "the user pressed acknowledge" wrapper the device logs a couple of seconds before the specific close event, for the very same action
+      // (confirmed on a real export: both fire for one acknowledgement, with different wording) - skipped here so it is not counted as a second alarm.
+      if (/^acknowledgement by user$/i.test(e.grp)) return;
+      var low = e.grp.toLowerCase(), a, k;
+      if (is.pdose(e)) {                                                       // one power failure while dosing = one alarm, however many machines it hit
+        a = get(alarmInfo(TITLE_PDOSE));
+        if (lastWhileDosing !== e.ts) { raise(a, e, ""); lastWhileDosing = e.ts; }
+        a.details[e.desc] = (a.details[e.desc] || 0) + 1;
+        var pdOcc = a.occ[a.occ.length - 1];                                   // fold every machine hit at this same instant into that one occurrence's "where"
+        if (pdOcc && pdOcc.ts === e.ts) pdOcc.where = pdOcc.where ? pdOcc.where + ", " + e.desc : e.desc;
+        return;
+      }
+      if (is.plim1(e) || is.plim2(e)) {                                         // instantaneous, no repeal/acknowledgement in real data - raised and counted per machine, never "active"
+        a = get(alarmInfo(is.plim1(e) ? TITLE_PLIM1 : TITLE_PLIM2)); raise(a, e, e.desc); return;
+      }
+      if (low === "event" && /power supply/i.test(e.desc)) {
+        a = get(alarmInfo(TITLE_PFAIL)); k = TITLE_PFAIL + "|";
+        if (/off/i.test(e.desc)) { raise(a, e, ""); (open[k] = open[k] || []).push(e.ts); }
+        else open[k] = [];                                                                // "on" is logged twice; no duration: the export does not show how long the power was really off
+        return;
+      }
+      if (is.deact(e)) { a = get(alarmInfo(TITLE_DEACT)); a.activeText = "still deactivated at the end of the file"; raise(a, e, ""); (open.deact = open.deact || []).push(e.ts); return; }
+      if (is.act(e)) {
+        a = get(alarmInfo(TITLE_ACT)); raise(a, e, "");
+        if (open.deact && open.deact.length) { var da = get(alarmInfo(TITLE_DEACT)); closeAt(da, open.deact[0], e.ts); da.back = (da.back || 0) + 1; open.deact = []; }
+        return;
+      }
+      // every other alarm: matched to its still-open raise by machine/container index (Index column), not by description text - a device may acknowledge/repeal
+      // an alarm with generic text that does not repeat what it originally said (confirmed on a real export: "Process error" closed by a plain "...acknowledged").
+      var rep = /repealed|aufgehoben|cleared|acknowledged/i.test(e.grp);
+      var rawBase = e.grp.replace(/\s*(repealed|aufgehoben|cleared|acknowledged)\s*$/i, "").replace(/[!*]+/g, "").replace(/\s+/g, " ").trim();
+      if (rep) {
+        // 1) the precise match: same wording family, same machine/container index - tried first because the same generic close text can beclose several
+        //    different alarms (e.g. a real export's "Process error acknowledged" also closes an unrelated fault that merely happens to mention "water" too).
+        var q = rawBase ? openIx[rawBase + "|" + e.idx] : null;
+        if (q && q.length) {
+          var ent = q.shift(), dd = closeAt(A[ent.title], ent.ts, e.ts);
+          if (ent.title === TITLE_NORINSE) { if (dd <= WATER_BACK_S * 1000) water.inTime++; else water.late++; }
+          return;
+        }
+        // 2) no precise match: an explicit "acknowledged ... water" text closes every currently open "No rinse water" (one shared water tank for the whole
+        //    system, seen on a device with its own dedicated wording) - or, if nothing at all is open, it is an acknowledgement outside the selected period.
+        if (is.ackwater(e)) {
+          var any = false;
+          Object.keys(openIx).forEach(function (kk) {
+            var kept = [];
+            openIx[kk].forEach(function (ent2) {
+              if (ent2.title === TITLE_NORINSE) { any = true; if (closeAt(A[TITLE_NORINSE], ent2.ts, e.ts) <= WATER_BACK_S * 1000) water.inTime++; else water.late++; }
+              else kept.push(ent2);
+            });
+            openIx[kk] = kept;
+          });
+          if (!any) { water.orphan++; water.f = water.f == null ? e.ts : Math.min(water.f, e.ts); water.l = water.l == null ? e.ts : Math.max(water.l, e.ts); }
+        }
+        return;                                        // an unmatched repeal/acknowledgement otherwise: nothing open to close, ignored
+      }
+      if (!rawBase) return;
+      var title = is.norinse(e) ? TITLE_NORINSE : alarmInfo(rawBase).title;
+      a = get(alarmInfo(title)); raise(a, e, title === TITLE_NORINSE ? (/no rinse water/i.test(e.desc) ? "" : e.desc) : e.desc);
+      (openIx[rawBase + "|" + e.idx] = openIx[rawBase + "|" + e.idx] || []).push({ title: title, ts: e.ts });
+    });
+    if (water.orphan && !A[TITLE_NORINSE].n) { var ao = get({ title: "Error acknowledged water", sev: "warn", meaning: "The water alarm was acknowledged; the alarm itself (“No rinse water”) is not in the selected period.", fix: "" }); ao.n = water.orphan; ao.first = water.f; ao.last = water.l; }
+    var out = Object.keys(A).map(function (t) { return A[t]; }).filter(function (a) { return a.n > 0 || preseed; });
+    out.forEach(function (a) {
+      a.active = Object.keys(open).reduce(function (s, k2) { return s + (k2.indexOf(a.title + "|") === 0 ? open[k2].length : 0); }, 0) +
+                 Object.keys(openIx).reduce(function (s, k2) { return s + openIx[k2].filter(function (o) { return o.title === a.title; }).length; }, 0);
+      if (a.title === TITLE_NORINSE) {
+        a.activeText = "not acknowledged by the end of the file";
+        var parts = [];
+        if (a.n) parts.push("Back to normal within " + WATER_BACK_S + " s: " + water.inTime + " of " + a.n + (water.late ? " · later: " + water.late : "") + (a.active ? " · not back to normal: " + a.active : ""));
+        if (water.orphan) parts.push("acknowledgements without an alarm in this period: " + water.orphan);
+        a.note = parts.join(" · ");
+      }
+      if (a.title === TITLE_DEACT) { a.active = (open.deact || []).length; a.note = a.back ? "Activated again: " + a.back + " of " + a.n : ""; }
+    });
+    out.sort(function (x, y) {
+      return (x.info.sev === "crit" ? 0 : 1) - (y.info.sev === "crit" ? 0 : 1) || (y.info.pin ? 1 : 0) - (x.info.pin ? 1 : 0) || y.n - x.n || (x.title < y.title ? -1 : 1);
+    });
+    var ia = out.map(function (a) { return a.title; }).indexOf(TITLE_ACT), id = out.map(function (a) { return a.title; }).indexOf(TITLE_DEACT);
+    if (ia >= 0 && id >= 0) { var mv = out.splice(ia, 1)[0]; out.splice(out.map(function (a) { return a.title; }).indexOf(TITLE_DEACT) + 1, 0, mv); }
+    return out;
+  }
+
+  // ------------------------------------------------------------ events -> washes
+  function buildWashes(ev) {
+    var cur = {}, openD = {}, W = [], any45 = ev.some(is.cancel);
+    // A plant-wide power-failure broadcast (37) always marks the wash it reaches as Cancelled, exactly like an explicit 45/38 - never gated on
+    // whether a step was left missing. First confirmed on "MPX Smart" devices (which never send the separate 38 "active dosing" signal at all:
+    // 0 occurrences on two real files) - initially kept "soft" (missing-gated) on "MPX Smart Plus" instead, reasoning that 38 there might be
+    // the only signal that really counts. A 4-month real Smart Plus file (Renegade Brands) disproved that: hardening 37 unconditionally closed
+    // 400 of a 402-wash Cancelled gap against SDDB's own per-machine dashboard (down to 2, on 4400 washes) - so this is not device-specific.
+    var seq = ev.slice().sort(function (a, b) { return a.ts - b.ts || pri(a) - pri(b) || a.n - b.n; });
+    var touch = function (w, ts) { if (ts > w.last) w.last = ts; };
+    var active = function (w, ts) {                  // real activity: the wash has begun, and an earlier power / water stop did not end it after all
+      if (w.begin == null) w.begin = ts; touch(w, ts);
+      w.cancels = w.cancels.filter(function (c) { return c.hard || c.ts >= ts - (c.reason === "water" ? 30 : 0); });
+    };
+    seq.forEach(function (e) {
+      var slot = e.dk ? (e.mach == null ? -1 : e.mach) : e.idx, w;
+      if (is.start(e)) {
+        var prev = cur[slot]; if (prev) prev.nextStart = e.ts;
+        w = { id: W.length, slot: slot, machine: e.desc || ("Machine " + (slot + 1)), start: e.ts, begin: null, key: "",
+              program: "", steps: [], cancels: [], nextStart: null, last: e.ts };
+        W.push(w); cur[slot] = w; return;
+      }
+      if (is.werror(e) || is.wcancel(e)) {           // one water tank for the whole dosing system: every unfinished wash is affected
+        var only = e.mach;
+        Object.keys(cur).forEach(function (s) { var x = cur[s]; if ((only == null || +s === only) && e.ts - x.last <= WINDOW_MS) x.cancels.push({ ts: e.ts, reason: "water", hard: false, explicit: is.wcancel(e) }); });
+        return;
+      }
+      w = cur[slot];
+      if (is.pname(e)) { if (w && !w.program) w.program = e.desc; return; }
+      if (is.req(e) || is.sstart(e)) { if (w) active(w, e.ts); return; }
+      if (is.sname(e)) {
+        if (!w) return;
+        var nm = e.desc, val = parseFloat(e.val), unn = !nm || /^#/.test(nm) || !isFinite(val), k = unn ? "?|" + w.steps.length : e.val + "|" + nm;
+        if (!w.steps.some(function (s) { return s.key === k; })) w.steps.push({ key: k, val: unn ? NaN : val, name: nm || "Unnamed step", unnamed: unn, start: e.ts, dosages: [] });
+        active(w, e.ts); return;
+      }
+      if (e.dk === "s") {
+        if (w && w.steps.length) {
+          var d = { product: e.desc, start: e.ts, end: null, cut: false };
+          w.steps[w.steps.length - 1].dosages.push(d); (openD[slot] = openD[slot] || []).push({ d: d, w: w }); active(w, e.ts);
+        }
+        return;
+      }
+      if (e.dk === "e") {                            // closes the newest open dosage of that product on that machine – even if a newer program has been selected meanwhile
+        var lst = openD[slot] || [];
+        for (var i = lst.length - 1; i >= 0; i--) if (lst[i].d.product === e.desc) { lst[i].d.end = e.ts; touch(lst[i].w, e.ts); lst.splice(i, 1); break; }
+        return;
+      }
+      if (is.cancel(e)) { if (w) w.cancels.push({ ts: e.ts, reason: "new_program", hard: true }); return; }
+      if (is.pdose(e)) { if (w && ((openD[slot] || []).length || e.ts - w.last <= WINDOW_MS)) w.cancels.push({ ts: e.ts, reason: "power", hard: true }); return; }
+      if (is.pfail(e)) {                              // a plant-wide power failure notice: SDDB logs one for every machine, whether or not a wash was running there
+        if (w && e.ts - w.last <= WINDOW_MS) { w.cancels.push({ ts: e.ts, reason: "power", hard: true }); }   // always Cancelled, exactly like 45/38 - see the note above buildWashes
+        else {                                          // no wash was open close enough to attach to at all - SDDB still counts this broadcast as one cancelled attempt on this machine, but never as a wash of its own (no program was ever selected)
+          w = { id: W.length, slot: slot, machine: e.desc || ("Machine " + (slot + 1)), start: e.ts, begin: e.ts, key: "",
+                program: "", steps: [], cancels: [{ ts: e.ts, reason: "power", hard: false, explicit: true }], nextStart: null, last: e.ts, phantom: true };
+          W.push(w); cur[slot] = w;
+        }
+        return;
+      }
+    });
+
+    // ---- which steps does a program normally have?  (1) from the whole file: steps present in >= 15 % of the program's washes (and at least twice)
+    var byProg = {}, info = {}, expected = {}, pmKey = function (w) { return w.program + "\u0001" + w.slot; }, byPM = {};
+    W.forEach(function (w) { w.program = w.program || "(unnamed program)"; (byProg[w.program] = byProg[w.program] || []).push(w); (byPM[pmKey(w)] = byPM[pmKey(w)] || []).push(w); });
+    var stepCmp = function (a, b) { return (isFinite(a.val) && isFinite(b.val) && a.val !== b.val) ? a.val - b.val : a.first - b.first; };
+    Object.keys(byProg).forEach(function (p) {
+      var list = byProg[p], m = info[p] = {}, seq2 = 0, pseq = 0;
+      list.forEach(function (w) {
+        w.steps.forEach(function (s) {
+          if (s.unnamed) return;
+          var i = m[s.key] = m[s.key] || { key: s.key, name: s.name, val: s.val, count: 0, first: seq2++, pc: {} }, seen = {};
+          i.count++;
+          s.dosages.forEach(function (d) { if (seen[d.product]) return; seen[d.product] = 1; var q = i.pc[d.product] = i.pc[d.product] || { n: 0, first: pseq++ }; q.n++; });
+        });
+      });
+      Object.keys(m).forEach(function (k) {          // chemicals normally dosed in a step: in >= half of its runs
+        var i = m[k], pn = Math.max(1, Math.ceil(i.count * PROD_SHARE));
+        i.prods = Object.keys(i.pc).filter(function (x) { return i.pc[x].n >= pn; }).sort(function (a, b) { return i.pc[a].first - i.pc[b].first; });
+      });
+      var need = Math.max(STEP_MIN, Math.ceil(list.length * STEP_SHARE));
+      expected[p] = Object.keys(m).map(function (k) { return m[k]; }).filter(function (i) { return i.count >= need; }).sort(stepCmp);
+    });
+    // a step whose name did not come through ("#NAME") is taken to be the first normal step of the program that has not run yet
+    W.forEach(function (w) {
+      var named = {}; w.steps.forEach(function (s) { if (!s.unnamed) named[s.key] = 1; });
+      w.steps.forEach(function (s) {
+        if (!s.unnamed) return;
+        var u = expected[w.program].filter(function (o) { return !named[o.key]; })[0];
+        if (u) { s.key = u.key; s.name = u.name; s.val = u.val; s.unnamed = false; named[u.key] = 1; }
+      });
+    });
+    // (2) validation against the neighbours: the nearest previous and next wash of the SAME program on the SAME machine that nothing interfered with
+    //     (no cancel, no power / water stop) show which steps the program has right now - a program can have 1 step or 5, and can be changed over time.
+    var isRef = function (x) { return !x.cancels.length && x.steps.some(function (s) { return !s.unnamed; }); };
+    W.forEach(function (w) {
+      var lst = byPM[pmKey(w)], pos = lst.indexOf(w), pv = null, nx = null, i;
+      for (i = pos - 1; i >= 0 && !pv; i--) if (isRef(lst[i])) pv = lst[i];
+      for (i = pos + 1; i < lst.length && !nx; i++) if (isRef(lst[i])) nx = lst[i];
+      var keys = {}; [pv, nx].forEach(function (r) { if (r) r.steps.forEach(function (s) { if (!s.unnamed) keys[s.key] = 1; }); });
+      var ks = Object.keys(keys);
+      w.nb = (pv ? 1 : 0) + (nx ? 1 : 0);
+      w.orderLocal = w.nb ? ks.map(function (k) { return info[w.program][k]; }).sort(stepCmp) : null;
+    });
+    W.forEach(function (w) { finish(w, w.orderLocal || expected[w.program], expected[w.program], stepCmp, any45); delete w.orderLocal; });
+    W.sort(function (a, b) { return a.begin - b.begin || a.id - b.id; });
+    return W;
+  }
+
+  function finish(w, order, orderGlobal, stepCmp, any45) {
+    var ran = {}; w.steps.forEach(function (s) { ran[s.key] = s; });
+    var union = order.slice();
+    w.steps.forEach(function (s) { if (!union.some(function (u) { return u.key === s.key; })) union.push({ key: s.key, name: s.name, val: s.val, first: 1e9, prods: [] }); });
+    union.sort(stepCmp);
+    w.union = union;
+    w.missing = order.filter(function (o) { return !ran[o.key]; }).map(function (o) { return o.name; });
+    w.basis = w.nb ? "neighbours" : (order.length ? "file" : "none");                    // where the list of normal steps came from
+    w.agree = !w.nb || (w.missing.length > 0) === (orderGlobal.some(function (o) { return !ran[o.key]; }));   // does the program's overall pattern say the same?
+    w.begin = w.begin != null ? w.begin : w.start;          // first "Dosing requirement" = real start; a program can be selected hours before it is used
+    w.key = new Date(w.begin).toISOString().slice(0, 10);
+    w.reason = null; w.cancelTs = null; w.stopKey = null; w.stopText = ""; w.stopCode = "";
+    w.chemShort = ""; w.chemPlain = ""; w.chemSteps = ""; w.chemItems = []; w.chemLines = []; w.chemBad = false;
+
+    // what stopped it? SDDB itself goes by the event, not by whether the program happened to be done: a "Cancel dosing program", a power failure while
+    // dosing, or a plant-wide power failure that reached this machine before it was closed off all count as Cancelled - even when, by the time the
+    // cancel arrived, every normal step had already run (confirmed against SDDB's own dashboard counts: it does not apply our former "nothing missing
+    // -> Finished" exception). Only a plain, non-explicit water-error log (inferred, not an explicit cancel/repeal event) still needs a step missing.
+    var explicit = w.cancels.filter(function (c) { return c.hard || c.explicit; })[0], inferred = w.cancels.filter(function (c) { return !c.hard && !c.explicit; })[0];
+    var cand = explicit || (w.missing.length ? inferred : null), cutFound = false;
+    if (cand) {
+      var ls = w.steps[w.steps.length - 1], ld = ls && ls.dosages[ls.dosages.length - 1];
+      if (ld && ld.start <= cand.ts && (ld.end == null || ld.end >= cand.ts)) { ld.cut = true; cutFound = true; }     // dosing was still going when it was stopped
+    }
+    if (cand) { w.status = CAN; w.reason = cand.reason; w.cancelTs = cand.ts; }
+    else if (!w.steps.length) { w.status = INC; w.missing = w.missing.length ? w.missing : ["(no step recorded)"]; }
+    else if (w.missing.length) {
+      if (!any45 && w.nextStart != null && w.nextStart - w.last < WINDOW_MS) { w.status = CAN; w.reason = "new_program"; w.cancelTs = w.nextStart; }   // old firmware without a cancel event
+      else w.status = INC;
+    } else w.status = FIN;
+    w.end = w.status === CAN ? Math.max(w.begin, w.cancelTs) : w.last;
+    w.dur = w.steps.length ? Math.max(0, w.end - w.begin) : null;   // nothing dosed: no meaningful duration
+
+    if (w.status === CAN) explain(w, union, ran);
+    w.boxes = union.map(function (u, ui) {
+      var r = ran[u.key], st;
+      if (w.status === FIN) st = "ok";
+      else if (w.status === INC) st = r ? "ok" : "miss";
+      else st = u.key === w.stopKey ? "cut" : (r ? "ok" : "idle");
+      return { key: u.key, name: u.name, num: numOf(u, ui), state: st, at: r ? r.start : null };
+    });
+  }
+
+  function numOf(u, i) { return isFinite(u.val) ? u.val : i + 1; }       // step number as logged by the device (value of "Name dosing step")
+  function explain(w, union, ran) {                  // where was a cancelled wash stopped, and which chemicals had been dosed by then?
+    var last = w.steps[w.steps.length - 1], nextU = union.filter(function (u) { return !ran[u.key]; })[0], nextI = union.indexOf(nextU);
+    var all = []; w.steps.forEach(function (s) { s.dosages.forEach(function (d) { all.push({ s: s, d: d }); }); });
+    var lastD = all.length ? all[all.length - 1] : null;
+    var cut = lastD && lastD.d.cut && lastD.s === last ? lastD : null;      // a dosage that was running when the wash was stopped
+    var perStep = [], items = [], lastNot = [], lastU = null, lastI = -1;
+    union.forEach(function (u, ui) {
+      var r = ran[u.key], got = [];
+      if (r) r.dosages.forEach(function (d) { if ((!cut || d !== cut.d) && got.indexOf(d.product) < 0) got.push(d.product); });
+      var pp = cut && r && cut.s === r ? cut.d.product : null;
+      if (got.length || pp) perStep.push("Step " + numOf(u, ui) + " (" + u.name + "): " + got.concat(pp ? [pp + " (interrupted)"] : []).join(", "));
+      got.forEach(function (g) { if (!items.some(function (i) { return i.name === g; })) items.push({ name: g, part: false, again: false }); });
+      if (last && u.key === last.key) { lastU = u; lastI = ui; lastNot = u.prods.filter(function (p) { return got.indexOf(p) < 0 && p !== pp; }); }
+    });
+    if (cut) { var same = items.filter(function (i) { return i.name === cut.d.product; })[0]; if (same) { same.part = true; same.again = true; } else items.push({ name: cut.d.product, part: true, again: false }); }
+    w.chemLines = union.map(function (u, ui) {         // one line per step of the program, in program order: what went into it (none = nothing dosed / step not reached)
+      var r = ran[u.key], num = numOf(u, ui); if (!r) return { state: "skip", num: num, items: [] };
+      var its = []; r.dosages.forEach(function (d) { if (!its.some(function (i) { return i.name === d.product; })) its.push({ name: d.product, part: !!d.cut }); else if (d.cut) its.filter(function (i) { return i.name === d.product; })[0].part = true; });
+      return { state: its.length ? "dose" : "none", num: num, items: its };
+    });
+    w.chemPlain = union.map(function (u, ui) { var l = w.chemLines[ui]; return "Step " + numOf(u, ui) + " (" + u.name + "): " + (l.state === "skip" ? "not reached" : l.state === "none" ? "nothing dosed" : l.items.map(function (i) { return i.name + (i.part ? " (interrupted)" : ""); }).join(", ")); }).join(" · ");
+    w.chemItems = items; w.chemBad = !!cut; w.chemSteps = perStep.join(" · ");
+    w.chemShort = items.length ? items.map(function (i) { return i.name + (i.part ? (i.again ? " (last dosage interrupted)" : " (interrupted)") : ""); }).join(", ") : "None";
+    var lab = function (u, i) { return "Step " + numOf(u, i) + " · " + u.name; };
+    if (!last) { w.stopCode = "before"; w.stopKey = nextU ? nextU.key : null; w.stopText = "Before " + (nextU ? lab(nextU, nextI) : "the first step"); }
+    else if (cut) { w.stopCode = "interrupted"; w.stopKey = last.key; w.stopText = "During " + lab(lastU, lastI); }
+    else if (!last.dosages.length) { w.stopCode = "nodose"; w.stopKey = last.key; w.stopText = "During " + lab(lastU, lastI); }
+    else if (lastNot.length) { w.stopCode = "partial"; w.stopKey = last.key; w.stopText = "During " + lab(lastU, lastI); }   // step started, part of its chemicals still to come
+    else { w.stopCode = "between"; w.stopKey = nextU ? nextU.key : null; w.stopText = "After " + lab(lastU, lastI); }
+  }
+
+  // ------------------------------------------------------------ pressure monitoring (MPX Smart Plus / Titan only - see the `is.pmon/plim1/plim2` note above)
+  // Daily readings (event 130): one per machine per day, already in S.events with e.mach/e.cat set - just pulled into a flat, sorted {key, ts, slot, machine, bar} list.
+  // Limit 1 / Limit 2 occurrences (58/59): each resolved to (a) the wash that owned the machine's time at that instant - giving the program - and (b) the most
+  // recently started dosage on that machine at or before that instant - giving the chemical. Neither event carries either directly; both are inferred the same
+  // way SDDB's own export ties a "Start/End dosage" line to a machine (see resolveMachines): from context, never guessed - and left null when no wash/dosage covers the moment.
+  function buildPressure(ev, washes) {
+    var bySlot = {};
+    washes.forEach(function (w) { if (!w.phantom) (bySlot[w.slot] = bySlot[w.slot] || []).push(w); });
+    Object.keys(bySlot).forEach(function (s) { bySlot[s].sort(function (a, b) { return a.begin - b.begin; }); });
+    var washAt = function (slot, ts) {                 // the wash owning this machine's time at ts: begin <= ts, and strictly before the next wash was selected
+      var list = bySlot[slot]; if (!list) return null;
+      for (var i = list.length - 1; i >= 0; i--) {
+        var w = list[i];
+        if (w.begin != null && w.begin <= ts) return (w.nextStart == null || ts < w.nextStart) ? w : null;
+      }
+      return null;
+    };
+    var doseAt = function (w, ts) {                     // the most recently started dosage on that machine at or before ts, whether or not it has ended yet
+      if (!w) return null;
+      var best = null;
+      w.steps.forEach(function (s) { s.dosages.forEach(function (d) { if (d.start <= ts && (!best || d.start > best.start)) best = d; }); });
+      return best;
+    };
+    var daily = [], limits = [];
+    ev.forEach(function (e) {
+      if (is.pmon(e)) {
+        var bar = parseFloat(e.val) / 1000;
+        if (isFinite(bar) && e.mach != null) daily.push({ key: e.key, ts: e.ts, slot: e.mach, machine: e.desc, bar: bar });
+        return;
+      }
+      if (is.plim1(e) || is.plim2(e)) {
+        var w = washAt(e.mach, e.ts), d = doseAt(w, e.ts);
+        limits.push({ ts: e.ts, key: e.key, slot: e.mach, machine: e.desc, level: is.plim1(e) ? 1 : 2,
+                      program: w ? w.program : null, washId: w ? w.id : null, chemical: d ? d.product : null });
+      }
+    });
+    daily.sort(function (a, b) { return a.ts - b.ts; });
+    limits.sort(function (a, b) { return a.ts - b.ts; });
+    return { daily: daily, limits: limits };
+  }
+
+  function buildWaterDeposit(ev) {                      // event 128 "Pumping time water depot [s]" - split into real per-machine readings and the
+    var perMachine = [], allMachines = [];               // device's own "All machines" reference row (Description "All machines", not a real machine slot)
+    ev.forEach(function (e) {
+      if (!is.wdep(e)) return;
+      var sec = parseFloat(e.val); if (!isFinite(sec)) return;
+      if (e.desc === "All machines") allMachines.push({ key: e.key, ts: e.ts, sec: sec });
+      else if (e.mach != null) perMachine.push({ key: e.key, ts: e.ts, slot: e.mach, machine: e.desc, sec: sec });
+    });
+    perMachine.sort(function (a, b) { return a.ts - b.ts; });
+    allMachines.sort(function (a, b) { return a.ts - b.ts; });
+    return { perMachine: perMachine, allMachines: allMachines };
+  }
+
+  // ------------------------------------------------------------ delays (event 46 "Start dosing step" -> the first chemical that followed)
+  function buildDelays(ev) {                              // the time the textile waits: from the moment the washing machine signals a step is ready
+    // (46 "Start dosing step") to the moment the first chemical of that step actually starts (a "Start dosage" event). Confirmed on real data that 46 and
+    // the step's own name event (302 "Name dosing step") are NOT always simultaneous - differences of tens of minutes are seen in real files - so 46's
+    // timestamp is captured directly here from the raw event stream, never approximated from the step-name event or from a wash's already-built step list.
+    // A step that received no dosage at all before the next step began is a real, legitimate case (that step did not need a chemical that time, confirmed
+    // against real data) and produces no delay entry - it is excluded from the stats, never shown as an infinite or missing delay. Per Fatih: only the
+    // delay to the FIRST chemical of a step is measured (a step can dose several chemicals one after another; later ones are not re-measured).
+    var seq = ev.slice().sort(function (a, b) { return a.ts - b.ts || pri(a) - pri(b) || a.n - b.n; });
+    var curProgram = {}, curMachine = {}, pending = {}, out = [];
+    seq.forEach(function (e) {
+      var slot = e.mach; if (slot == null) return;
+      if (is.start(e)) { curProgram[slot] = ""; curMachine[slot] = e.desc || ("Machine " + (slot + 1)); pending[slot] = null; return; }
+      if (is.pname(e)) { if (!curProgram[slot]) curProgram[slot] = e.desc; return; }
+      if (is.sstart(e)) { pending[slot] = { sigTs: e.ts, sigKey: e.key, sigMachine: e.desc, stepName: null, done: false }; return; }
+      if (is.sname(e)) { if (pending[slot]) pending[slot].stepName = e.desc || "Unnamed step"; return; }
+      if (e.dk === "s") {
+        var p = pending[slot];
+        if (p && !p.done) {
+          // curMachine[slot] is only known from a "Start dosing program" seen earlier in THIS file - a wash already running when the export window
+          // begins never gets one, so fall back to the step-start event's own description (the same machine-name text, directly on that event).
+          out.push({ slot: slot, machine: curMachine[slot] || p.sigMachine || ("Machine " + (slot + 1)), program: curProgram[slot] || "(unnamed program)",
+                     step: p.stepName || "Unnamed step", chemical: e.desc, sigTs: p.sigTs, doseTs: e.ts, sec: (e.ts - p.sigTs) / 1000, key: p.sigKey });
+          p.done = true;
+        }
+        return;
+      }
+    });
+    out.sort(function (a, b) { return a.sigTs - b.sigTs; });
+    return out;
+  }
+  // ------------------------------------------------------------ added for the app: SDDB API events -> the same event objects as the export
+  function fromApi(items) {
+    var ev = [];
+    (items || []).forEach(function (x) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(x.datetime || ""));
+      if (!m) return;
+      ev.push({ key: m[1] + "-" + m[2] + "-" + m[3], time: pad(+m[4]) + ":" + m[5] + ":" + (m[6] || "00"), ts: Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)), n: ev.length,
+                counter: "", num: parseInt(x.event_number, 10), idx: parseInt(x.event_index, 10), val: x.value == null ? "" : String(x.value).trim(),
+                grp: String(x.event_group || "").trim(), desc: String(x.event_description || "").trim() });
+    });
+    if (ev.length > 1 && ev[0].ts > ev[ev.length - 1].ts) ev.reverse();
+    ev.sort(function (a, b) { return a.ts - b.ts || a.n - b.n; });
+    ev.forEach(function (e, i) { e.n = i; var d = DOSE_RE.exec(e.grp); e.dk = d ? (d[1].toLowerCase() === "start" ? "s" : "e") : ""; e.dm = d ? d[2].trim() : ""; });
+    resolveMachines(ev);
+    ev.forEach(function (e) { e.cat = categorize(e); });
+    return ev;
+  }
+  function analyse(ev) {
+    var washes = buildWashes(ev);
+    return { events: ev, washes: washes, alarms: buildAlarms(ev, true), pressure: buildPressure(ev, washes), water: buildWaterDeposit(ev), delays: buildDelays(ev) };
+  }
+  return { parse: parse, fromApi: fromApi, analyse: analyse, FIN: FIN, INC: INC, CAN: CAN, SHORT: SHORT, REASONS: REASONS, REASON_ORDER: REASON_ORDER, dur: dur, hms: hms, dmy: dmy, ALARM_INFO: ALARM_INFO };
+})();
+
+/* ================================================================ 2c · MY SYSTEMS with real data: period choice, sorting, Report Generator V1.30 analysis */
+var RGP = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];   /* Report Generator palette */
+S.range = store.get("range", null) || { from: isoDay(dayDate(29)), to: isoDay(TODAY) };
+S.sysSort = store.get("sysSort", "attention"); S.sysGroup = store.get("sysGroup", "customer"); S.sysFilter = "all"; S.washShow = 25; S.allAlarms = false;
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function keyDate(k) { return new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)); }
+function dmyK(k) { return k.slice(8, 10) + "." + k.slice(5, 7) + "." + k.slice(0, 4); }
+function rgT(ts, withDate) { var d = new Date(ts); return (withDate === false ? "" : pad2(d.getUTCDate()) + "." + pad2(d.getUTCMonth() + 1) + ". ") + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes()); }
+function perInfo() {
+  if (S.period === "custom") {
+    var f = S.range.from, t = S.range.to; if (f > t) { var x = f; f = t; t = x; }
+    var n = Math.round((keyDate(t) - keyDate(f)) / 864e5) + 1;
+    return { first: f, last: t, days: n, label: dmyK(f) + " – " + dmyK(t) };
+  }
+  var d = +S.period || 30;
+  return { first: isoDay(dayDate(d - 1)), last: isoDay(TODAY), days: d, label: "Last " + d + " days" };
+}
+function perSeg2() {
+  var h = '<div class="seg">' + [7, 30, 90].map(function (n) { return '<button data-act="period" data-arg="' + n + '" aria-pressed="' + (S.period === n) + '">' + n + " days</button>"; }).join("") + '<button data-act="period" data-arg="custom" aria-pressed="' + (S.period === "custom") + '">Dates</button></div>';
+  if (S.period === "custom") h += '<div class="range"><label><span>From</span><input type="date" class="inp" data-in="rangeFrom" value="' + S.range.from + '" max="' + isoDay(TODAY) + '"></label><label><span>To</span><input type="date" class="inp" data-in="rangeTo" value="' + S.range.to + '" max="' + isoDay(TODAY) + '"></label></div>';
+  return h;
+}
+function keysOf(pi) { var out = [], d = keyDate(pi.first), e = keyDate(pi.last); while (d <= e && out.length < 800) { out.push(isoDay(d)); d.setDate(d.getDate() + 1); } return out; }
+
+/* ---- shared renderers for an analysis (live SDDB events or an export file) */
+function rgWashes(a, pi) {
+  var W = a.washes.filter(function (w) { return !w.phantom && (!pi || (w.key >= pi.first && w.key <= pi.last)); });
+  var n = W.length, fin = W.filter(function (w) { return w.status === RG.FIN; }).length, inc = W.filter(function (w) { return w.status === RG.INC; }).length, can = n - fin - inc;
+  var h = '<div class="kpis"><div class="kpi"><span class="n">' + fmt(n) + '</span><span class="l">Washes</span></div><div class="kpi fin"><span class="n">' + fmt(fin) + '</span><span class="l">Finished</span><span class="h">' + pct(fin, n) + '</span></div><div class="kpi inc"><span class="n">' + fmt(inc) + '</span><span class="l">Finished incomplete</span><span class="h">' + pct(inc, n) + '</span></div><div class="kpi can"><span class="n">' + fmt(can) + '</span><span class="l">Cancelled</span><span class="h">' + pct(can, n) + "</span></div></div>";
+  if (!n) return h + '<div class="empty">No wash in this period.</div>';
+  var keys = pi ? keysOf(pi) : [], map = {};
+  if (!pi) { var k0 = W[0].key, k1 = W[W.length - 1].key; keys = keysOf({ first: k0, last: k1 }); }
+  W.forEach(function (w) { var m = map[w.key] = map[w.key] || { fin: 0, inc: 0, can: 0 }; m[w.status === RG.FIN ? "fin" : w.status === RG.INC ? "inc" : "can"]++; });
+  var days = keys.map(function (k) { var m = map[k] || { fin: 0, inc: 0, can: 0 }; return { date: keyDate(k), fin: m.fin, inc: m.inc, can: m.can, n: m.fin + m.inc + m.can }; });
+  h += '<div class="h-sect">Washes per ' + (days.length > 45 ? "week" : "day") + "</div>" + washChart(days, days.length > 45, false);
+  var R = {}; W.forEach(function (w) { if (w.status === RG.CAN) R[w.reason || "manual"] = (R[w.reason || "manual"] || 0) + 1; });
+  if (can) h += '<div class="h-sect">Why washes were cancelled</div><div class="rows">' + RG.REASON_ORDER.filter(function (r) { return R[r]; }).map(function (r) { return '<div class="row"><span class="tx"><span class="t">' + esc(RG.SHORT[r]) + '</span><span class="s">' + esc(RG.REASONS[r]) + '</span></span><span class="cnt">' + R[r] + "</span></div>"; }).join("") + "</div>";
+  var M = {}, P = {};
+  W.forEach(function (w) {
+    var m = M[w.machine] = M[w.machine] || { n: 0, inc: 0, can: 0 }, p = P[w.program] = P[w.program] || { n: 0, inc: 0, can: 0 };
+    [m, p].forEach(function (x) { x.n++; if (w.status === RG.INC) x.inc++; if (w.status === RG.CAN) x.can++; });
+  });
+  var tbl = function (title, O, lim) { var ks = Object.keys(O).sort(function (a, b) { return O[b].n - O[a].n; }).slice(0, lim); return '<div class="h-sect">' + title + '</div><table class="t"><thead><tr><th>' + (title === "Per machine" ? "Machine" : "Program") + '</th><th class="n">Washes</th><th class="n">Incompl.</th><th class="n">Canc.</th></tr></thead><tbody>' + ks.map(function (k) { var x = O[k]; return "<tr><td>" + esc(k) + '</td><td class="n">' + fmt(x.n) + '</td><td class="n">' + (x.inc ? pct(x.inc, x.n) : "–") + '</td><td class="n">' + (x.can ? pct(x.can, x.n) : "–") + "</td></tr>"; }).join("") + "</tbody></table>"; };
+  h += tbl("Per machine", M, 12) + tbl("Per program", P, 15);
+  var last = W.slice().reverse().slice(0, S.washShow);
+  h += '<div class="h-sect">Latest washes<span class="r">' + Math.min(S.washShow, n) + " of " + fmt(n) + '</span></div><div class="rows">' + last.map(function (w) {
+    var badge = w.status === RG.FIN ? '<span class="pill st-ok">Finished</span>' : w.status === RG.INC ? '<span class="pill st-info">Incomplete</span>' : '<span class="pill st-crit">Cancelled</span>';
+    var why = w.status === RG.CAN ? (RG.SHORT[w.reason] || "Cancelled") + (w.stopText ? " · " + w.stopText : "") : w.status === RG.INC ? "Missing: " + w.missing.join(", ") : (w.dur != null ? RG.dur(w.dur) : "");
+    return '<div class="row wrow"><span class="tx"><span class="t">' + esc(w.machine) + " · " + esc(w.program) + '</span><span class="s">' + rgT(w.begin) + (why ? " · " + esc(why) : "") + "</span>" + (w.status === RG.CAN && w.chemShort ? '<span class="s">Dosed before: ' + esc(w.chemShort) + "</span>" : "") + "</span>" + badge + "</div>";
+  }).join("") + "</div>";
+  if (n > S.washShow) h += '<button class="linkb" data-act="washMore">Show 50 more</button>';
+  h += '<p class="note">Analysed on the phone with the Report Generator V1.30 rules: a program that skipped one of its normal steps counts as “finished incomplete”, cancels are traced to their reason and to where the wash stopped.</p>';
+  return h;
+}
+function rgAlarms(a, pi) {
+  var got = a.alarms.filter(function (x) { return x.n > 0; }), zero = a.alarms.filter(function (x) { return !x.n; });
+  var crit = got.filter(function (x) { return x.info.sev === "crit"; }), warn = got.filter(function (x) { return x.info.sev !== "crit"; });
+  var h = '<div class="kpis"><div class="kpi can"><span class="n">' + sum(crit, "n") + '</span><span class="l">Critical</span></div><div class="kpi attn"><span class="n">' + sum(warn, "n") + '</span><span class="l">Warnings</span></div></div>';
+  var row = function (x) {
+    var where = Object.keys(x.details || {}).filter(Boolean).sort(function (p, q) { return x.details[q] - x.details[p]; }).slice(0, 3).join(", ");
+    var sub = x.n ? "Last " + rgT(x.last) + (where ? " · " + esc(where) : "") + (x.active ? ' · <b style="color:var(--crit)">' + x.active + " still active</b>" : "") + (x.longest ? " · longest " + RG.dur(x.longest) : "") : "Not received in this period";
+    return '<div class="alarm"><button data-act="alarmToggle"><span class="sev" style="background:var(--' + (x.info.sev === "crit" ? "crit" : "warn") + ')"></span><span class="ab"><b>' + esc(x.title) + "</b><span>" + sub + '</span></span><span class="cnt' + (x.n ? "" : " z") + '">' + x.n + "</span>" + ic("chev", "s chev") +
+      '</button><div class="det"><p>' + esc(x.info.meaning || "") + "</p>" + (x.info.fix ? "<p><b>What to check:</b> " + esc(x.info.fix) + "</p>" : "") + (x.note ? '<p class="small">' + esc(x.note) + "</p>" : "") + (x.occ && x.occ.length > 1 ? '<p class="small">' + x.occ.slice(-8).reverse().map(function (o) { return rgT(o.ts) + (o.where ? " " + esc(o.where) : ""); }).join(" · ") + "</p>" : "") + "</div></div>";
+  };
+  h += got.length ? '<div style="border-top:1px solid var(--line);margin-top:12px">' + got.map(row).join("") + "</div>" : '<div class="empty">' + ic("ok") + "<p>No alarm in this period.</p></div>";
+  h += '<button class="linkb" data-act="allAlarms">' + (S.allAlarms ? "Hide" : "Show") + " the other " + zero.length + " alarms the MPX can raise</button>";
+  if (S.allAlarms) h += '<div style="border-top:1px solid var(--line)">' + zero.map(row).join("") + "</div>";
+  return h;
+}
+function lineChart(series, o) {                          /* small multi-line chart: series = [{name, color, pts:[{x(day index), y}]}] */
+  o = o || {}; var W = 330, H = 170, L = 34, R = 6, T = 8, B = 20, ys = [];
+  series.forEach(function (s) { s.pts.forEach(function (p) { ys.push(p.y); }); }); (o.refs || []).forEach(function (r) { ys.push(r.y); });
+  if (!ys.length) return "";
+  var ymin = o.zero ? 0 : Math.min.apply(null, ys), ymax = Math.max.apply(null, ys); if (ymax === ymin) ymax = ymin + 1;
+  var pad = (ymax - ymin) * 0.08; ymin = o.zero ? 0 : ymin - pad; ymax += pad;
+  var nx = Math.max(1, o.n - 1), x = function (i) { return L + (W - L - R) * i / nx; }, y = function (v) { return T + (H - T - B) * (1 - (v - ymin) / (ymax - ymin)); };
+  var svg = "";
+  for (var g = 0; g <= 4; g++) { var v = ymin + (ymax - ymin) * g / 4; svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="#eef1f3"/><text x="' + (L - 5) + '" y="' + (y(v) + 3.5).toFixed(1) + '" text-anchor="end" font-size="9.5" fill="#7b8a92">' + (o.fmt ? o.fmt(v) : Math.round(v)) + "</text>"; }
+  (o.refs || []).forEach(function (r) { svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(r.y).toFixed(1) + '" y2="' + y(r.y).toFixed(1) + '" stroke="' + r.color + '" stroke-dasharray="4 3" opacity=".7"/><text x="' + (L + 3) + '" y="' + (y(r.y) - 3).toFixed(1) + '" font-size="9" fill="' + r.color + '">' + esc(r.label) + "</text>"; });
+  series.forEach(function (s) { if (!s.pts.length) return; svg += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round" points="' + s.pts.map(function (p) { return x(p.x).toFixed(1) + "," + y(p.y).toFixed(1); }).join(" ") + '"/>'; if (s.pts.length < 25) s.pts.forEach(function (p) { svg += '<circle cx="' + x(p.x).toFixed(1) + '" cy="' + y(p.y).toFixed(1) + '" r="2.5" fill="' + s.color + '"/>'; }); });
+  if (o.labels) [0, Math.floor(nx / 2), nx].forEach(function (i, k) { svg += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 5) + '" font-size="9.5" fill="#7b8a92" text-anchor="' + (k === 0 ? "start" : k === 2 ? "end" : "middle") + '">' + esc(o.labels[i] || "") + "</text>"; });
+  return '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>"; }).join("") + '</div><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria || "Trend") + '">' + svg + "</svg>";
+}
+function rgTrends(a, pi) {
+  var k0, k1, h = "";
+  var all = [].concat(a.pressure.daily, a.water.perMachine, a.water.allMachines);
+  if (pi) { k0 = pi.first; k1 = pi.last; } else if (all.length) { k0 = all.reduce(function (m, p) { return p.key < m ? p.key : m; }, "9999"); k1 = all.reduce(function (m, p) { return p.key > m ? p.key : m; }, "0000"); }
+  var keys = k0 ? keysOf({ first: k0, last: k1 }) : [], ix = {}; keys.forEach(function (k, i) { ix[k] = i; });
+  var labels = keys.map(function (k) { return dShort(keyDate(k)); });
+  var bySlot = function (list, val) { var S2 = {}; list.forEach(function (p) { if (ix[p.key] == null) return; var s = S2[p.slot] = S2[p.slot] || { name: p.machine || "Machine " + (p.slot + 1), pts: [] }; s.pts.push({ x: ix[p.key], y: val(p) }); }); return Object.keys(S2).sort(function (p, q) { return p - q; }).map(function (s, i) { S2[s].color = RGP[i % RGP.length]; return S2[s]; }); };
+  h += '<div class="h-sect">Pressure in the dosing line<span class="r">daily maximum · bar</span></div>';
+  var ps = bySlot(a.pressure.daily, function (p) { return p.bar; });
+  if (ps.length) {
+    h += lineChart(ps, { n: keys.length, labels: labels, fmt: function (v) { return v.toFixed(1); }, refs: [{ y: 1.5, label: "Limit 1 · 1.5 bar", color: "#eda100" }, { y: 2, label: "Limit 2 · 2 bar", color: "#ec835a" }], aria: "Daily maximum pressure per machine" });
+    var lim = a.pressure.limits.filter(function (l) { return ix[l.key] != null; });
+    if (lim.length) h += '<div class="rows" style="margin-top:8px">' + lim.slice(-6).reverse().map(function (l) { return '<div class="row"><span class="tx"><span class="t">Limit ' + l.level + " · " + esc(l.machine || "") + '</span><span class="s">' + rgT(l.ts) + " · " + esc(l.program || "program unknown") + (l.chemical ? " · after " + esc(l.chemical) : "") + "</span></span></div>"; }).join("") + "</div>";
+  } else h += '<p class="small">No pressure readings in this period. Only MPX Smart Plus and Titan record them.</p>';
+  h += '<div class="h-sect">Water depot pumping time<span class="r">per day · seconds</span></div>';
+  var ws = bySlot(a.water.perMachine, function (p) { return p.sec; });
+  var allM = a.water.allMachines.filter(function (p) { return ix[p.key] != null; });
+  if (allM.length) ws.push({ name: "All machines", color: "#0e7490", pts: allM.map(function (p) { return { x: ix[p.key], y: p.sec }; }) });
+  h += ws.length ? lineChart(ws, { n: keys.length, labels: labels, aria: "Water depot pumping time per machine" }) : '<p class="small">No water depot readings in this period.</p>';
+  var D = a.delays.filter(function (d) { return !pi || (d.key >= pi.first && d.key <= pi.last); });
+  h += '<div class="h-sect">Waiting time of the textile<span class="r">step signal → first chemical</span></div>';
+  if (D.length) {
+    var M = {}; D.forEach(function (d) { (M[d.machine] = M[d.machine] || []).push(d.sec); });
+    h += '<table class="t"><thead><tr><th>Machine</th><th class="n">Steps</th><th class="n">Median</th><th class="n">Longest</th></tr></thead><tbody>' + Object.keys(M).map(function (m) { var v = M[m].slice().sort(function (p, q) { return p - q; }); return "<tr><td>" + esc(m) + '</td><td class="n">' + v.length + '</td><td class="n">' + RG.dur(v[Math.floor(v.length / 2)] * 1000) + '</td><td class="n">' + RG.dur(v[v.length - 1] * 1000) + "</td></tr>"; }).join("") + "</tbody></table>";
+  } else h += '<p class="small">No step signals with a dosage in this period.</p>';
+  return h;
+}
+
+/* ---- live SDDB: device tabs built from the event log */
+function liveRG(d, pi) {
+  var q = { "first-date": pi.first, "last-date": pi.last, description: 1, language: "en" };
+  var c = liveLoad("ev" + d.id + "-" + pi.first + "-" + pi.last, "/devices/" + d.id + "/events", q);
+  if (c.st === "ok" && !c.rg) { try { c.rg = RG.analyse(RG.fromApi(items(c.data))); c.n = items(c.data).length; } catch (e) { c.st = "err"; c.err = e; } }
+  return c;
+}
+VIEWS.ldev = function (p) {
+  var dc = LIVE.cache.devices, d = (dc && dc.data ? items(dc.data).filter(function (x) { return String(x.id) === String(p.id); })[0] : null) || { id: p.id };
+  var tab = p.tab || "status", tabs = [["status", "Status"], ["wash", "Washes"], ["alarm", "Alarms"], ["trend", "Trends"], ["cost", "Costs"], ["info", "Details"]];
+  var body = '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div style="min-width:0"><div style="font-size:20px;font-weight:600;color:var(--ink);line-height:1.2">' + esc(liveName(d)) + '</div><div class="small" style="margin:2px 0 0">' + esc([d.address_name_1 !== liveName(d) ? d.address_name_1 : "", d.address_village].filter(Boolean).join(" · ") || "SDDB device " + d.id) + "</div></div>" + (d.is_online != null ? pill(liveStatusOf(d)) : "") + "</div>";
+  body += '<div class="tabs scroll" role="tablist">' + tabs.map(function (t) { return '<button data-act="ldevTab" data-arg="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>";
+  body += '<div style="padding-top:14px">' + LTABS[tab](d) + "</div>";
+  return { title: esc(liveName(d)), sub: "SDDB live · No. " + (d.number_device != null ? esc(d.number_device) : "–"), body: body, after: tab === "wash" ? bindCharts : null };
+};
+LTABS.wash = function (d) {
+  var pi = perInfo(), c = liveRG(d, pi), h = perSeg2() + '<div class="small" style="margin:8px 0 10px">' + esc(pi.label) + (c.n != null ? " · " + fmt(c.n) + " events from SDDB" + (c.n >= 60000 ? " (SDDB’s maximum, choose a shorter period)" : "") : "") + "</div>";
+  if (c.st !== "ok") return h + liveState(c, "the event log");
+  return h + rgWashes(c.rg, pi) + api("GET /devices/" + d.id + "/events?first-date=" + pi.first + "&last-date=" + pi.last + "&description=1&language=en → Report Generator V1.30 rules");
+};
+LTABS.alarm = function (d) {
+  var pi = perInfo(), c = liveRG(d, pi), h = perSeg2() + '<div class="small" style="margin:8px 0 10px">' + esc(pi.label) + "</div>";
+  if (c.st !== "ok") return h + liveState(c, "the event log");
+  return h + rgAlarms(c.rg, pi) + api("GET /devices/" + d.id + "/events → alarms as in the Report Generator");
+};
+LTABS.trend = function (d) {
+  var pi = perInfo(), c = liveRG(d, pi), h = perSeg2() + '<div class="small" style="margin:8px 0 10px">' + esc(pi.label) + "</div>";
+  if (c.st !== "ok") return h + liveState(c, "the event log");
+  return h + rgTrends(c.rg, pi);
+};
+LTABS.cost = function (d) {
+  var pi = perInfo(), q = { "first-date": pi.first, "last-date": pi.last, "previous-year": 1, "programme-items": 1 };
+  var c = liveLoad("dos" + d.id + "-" + pi.first + "-" + pi.last, "/devices/" + d.id + "/report/dosing", q), h = perSeg2();
+  if (c.st !== "ok") return h + liveState(c, "the cost report") + (c.st === "err" ? '<p class="note">Cost reports exist for MPX systems (SDDB API, chapter 8).</p>' : "");
+  var r = c.data || {}, py = r.previous_year && r.previous_year.price_per_kg ? num(r.previous_year.price_per_kg) : 0, cpk = num(r.price_per_kg), diff = py ? (cpk / py - 1) * 100 : null;
+  h += '<div class="small" style="margin:8px 0 10px">' + esc(pi.label) + '</div><div class="kpis"><div class="kpi"><span class="n">' + eur(num(r.price), 0) + '</span><span class="l">Chemical cost</span><span class="h">' + fmt(num(r.load)) + ' kg laundry</span></div><div class="kpi"><span class="n">' + eur(cpk, 3) + '</span><span class="l">Cost per kg laundry</span><span class="h">' + (diff == null ? "No previous-year data" : (diff < 0 ? "▼ " : "▲ ") + fmt1(Math.abs(diff)) + " % vs. last year") + "</span></div>" +
+    '<div class="kpi"><span class="n">' + fmt(num(r.number_dosing)) + '</span><span class="l">Washes</span></div><div class="kpi can"><span class="n">' + fmt(num(r.cancelled)) + '</span><span class="l">Cancelled</span></div></div>';
+  if (r.no_price_warning) h += '<p class="note red"><b>Prices missing.</b> Some products have no price in SDDB and count as €0.</p>';
+  var pl = items({ items: r.programme_items });
+  if (pl.length) h += '<div class="h-sect">Per dosing program</div><table class="t"><thead><tr><th>Program</th><th class="n">Washes</th><th class="n">€/kg</th><th class="n">€</th></tr></thead><tbody>' + pl.sort(function (a, b) { return num(b.price) - num(a.price); }).slice(0, 15).map(function (x) { return "<tr><td>" + esc(x.programme_name || "Program " + x.programme_id) + '</td><td class="n">' + fmt(num(x.number_dosing)) + '</td><td class="n">' + num(x.price_per_kg).toFixed(3) + '</td><td class="n">' + fmt(num(x.price)) + "</td></tr>"; }).join("") + "</tbody></table>";
+  return h + api("GET /devices/" + d.id + "/report/dosing?first-date=" + pi.first + "&last-date=" + pi.last + "&previous-year=1&programme-items=1");
+};
+
+/* ---- live SDDB: list of installations with sorting and grouping */
+function devTypeName(d) { var t = +d.device_type; return USB_TYPES[t] || (d.device_type != null ? "Device type " + d.device_type : "Unknown type"); }
+function attnScore(d) { return d.is_error ? 4 : d.is_warning ? 3 : !d.is_online ? 2 : d.remote_pending ? 1 : 0; }
+function lastTs(d) { var t = Date.parse(String(d.last_update || "").replace(" ", "T")); return isNaN(t) ? 0 : t; }
+var SORTS = { attention: ["Needs attention first", function (a, b) { return attnScore(b) - attnScore(a) || lastTs(a) - lastTs(b); }], name: ["Name", function (a, b) { return liveName(a).localeCompare(liveName(b)); }], customer: ["Customer number", function (a, b) { return (+a.number_customer || 0) - (+b.number_customer || 0) || (+a.number_device || 0) - (+b.number_device || 0); }], contact: ["Last contact", function (a, b) { return lastTs(b) - lastTs(a); }], type: ["Device type", function (a, b) { return devTypeName(a).localeCompare(devTypeName(b)) || liveName(a).localeCompare(liveName(b)); }] };
+var GROUPS = { customer: ["Customer", function (d) { return [d.number_customer != null ? "c" + d.number_customer : "c~", (d.address_name_1 || "Customer " + (d.number_customer != null ? d.number_customer : "–")), d.number_customer != null ? "Customer No. " + d.number_customer : ""]; }], place: ["Place", function (d) { var p = [d.address_village, d.address_country].filter(Boolean).join(", ") || "Place not set"; return [p, p, ""]; }], type: ["Device type", function (d) { var t = devTypeName(d); return [t, t, "similar systems"]; }], status: ["Status", function (d) { var s = attnScore(d), n = ["Online, OK", "Remote change waiting", "Offline", "Warning", "Error"][s]; return ["s" + (9 - s), n, ""]; }], none: ["No grouping", function () { return ["", "", ""]; }] };
+liveHome = function () {
+  var c = liveLoad("devices", "/devices");
+  var acts = '<button class="icob" data-act="liveRetry" aria-label="Refresh">' + ic("refresh") + '</button><button class="icob" data-act="liveOut" aria-label="Sign out of SDDB">' + ic("x") + "</button>";
+  var body = '<div class="livebar" style="margin-top:0"><span class="dot"></span>Live from sddb.eu · ' + esc(LIVE.tenant) + " · " + esc(LIVE.user) + "</div>";
+  if (c.st !== "ok") return { title: "My systems", sub: "SDDB live", actions: acts, body: body + liveState(c, "your installations") };
+  var all = items(c.data).filter(function (d) { return !d.is_hidden; }), q = S.sysQ.trim().toLowerCase();
+  var devs = all.filter(function (d) { return !q || [d.description, d.address_name_1, d.address_name_2, d.address_village, d.address_country, d.number_device, d.number_customer, d.serial_number, devTypeName(d)].join(" ").toLowerCase().indexOf(q) >= 0; });
+  var nOn = devs.filter(function (d) { return d.is_online; }).length, attn = devs.filter(function (d) { return attnScore(d) >= 2; }).length;
+  var shown = devs.filter(function (d) { return S.sysFilter === "all" || (S.sysFilter === "attn" ? attnScore(d) >= 2 : S.sysFilter === "off" ? !d.is_online : d.is_online); });
+  body += '<div class="search" style="margin-top:8px">' + ic("search", "s") + '<input type="search" placeholder="Search name, place, number, type" value="' + esc(S.sysQ) + '" data-in="sysQ" aria-label="Search installations"></div>';
+  body += '<div class="kpis" style="margin-top:12px"><button class="kpi' + (S.sysFilter === "on" ? " sel" : "") + '" data-act="sysFilter" data-arg="on"><span class="n">' + nOn + "<small> / " + devs.length + '</small></span><span class="l">Online</span><span class="h">Tap to show only these</span></button><button class="kpi attn' + (S.sysFilter === "attn" ? " sel" : "") + '" data-act="sysFilter" data-arg="attn"><span class="n">' + attn + '</span><span class="l">Need attention</span><span class="h">Error, warning or offline</span></button></div>';
+  body += '<div class="sortbar"><label>' + ic("list", "xs") + '<select data-in="sysSort" aria-label="Sort">' + Object.keys(SORTS).map(function (k) { return '<option value="' + k + '"' + (S.sysSort === k ? " selected" : "") + ">" + SORTS[k][0] + "</option>"; }).join("") + '</select></label><label>' + ic("org", "xs") + '<select data-in="sysGroup" aria-label="Group">' + Object.keys(GROUPS).map(function (k) { return '<option value="' + k + '"' + (S.sysGroup === k ? " selected" : "") + ">" + (k === "none" ? "" : "By ") + GROUPS[k][0].toLowerCase() + "</option>"; }).join("") + "</select></label>" + (S.sysFilter !== "all" ? '<button class="chip" data-act="sysFilter" data-arg="all" aria-pressed="true">' + (S.sysFilter === "attn" ? "Need attention" : S.sysFilter === "off" ? "Offline" : "Online") + " ×</button>" : "") + "</div>";
+  var cmp = SORTS[S.sysSort] ? SORTS[S.sysSort][1] : SORTS.attention[1], gf = (GROUPS[S.sysGroup] || GROUPS.customer)[1], G = {}, order = [];
+  shown.slice().sort(cmp).forEach(function (d) { var g = gf(d); if (!G[g[0]]) { G[g[0]] = { title: g[1], sub: g[2], list: [], worst: 0 }; order.push(g[0]); } G[g[0]].list.push(d); G[g[0]].worst = Math.max(G[g[0]].worst, attnScore(d)); });
+  if (S.sysSort === "attention") order.sort(function (a, b) { return G[b].worst - G[a].worst || (a < b ? -1 : 1); }); else order.sort();
+  order.forEach(function (k) { var g = G[k]; if (S.sysGroup !== "none") body += '<div class="h-sect">' + esc(g.title) + '<span class="r">' + esc([g.sub, g.list.length + (g.list.length === 1 ? " system" : " systems")].filter(Boolean).join(" · ")) + "</span></div>"; body += g.list.map(liveCard).join(""); });
+  if (!shown.length) body += '<div class="empty">' + (all.length ? "No installation matches." : "SDDB lists no installations for this account.") + "</div>";
+  body += '<p class="small" style="text-align:center;margin-top:16px">' + all.length + " installations · loaded " + hhmm(c.at || Date.now()) + "</p>" + api("GET /devices");
+  return { title: "My systems", sub: "SDDB live · " + esc(LIVE.tenant), actions: acts, body: body };
+};
+
+/* ---- SDDB export file: the same analysis */
+parseExport = function (lines) {
+  var p = RG.parse(lines); if (!p.events.length) throw new Error("the export contains no events");
+  return { meta: p.meta, events: p.events, rg: RG.analyse(p.events), first: p.events[0].ts, last: p.events[p.events.length - 1].ts, skipped: p.skipped };
+};
+fileHome = function () {
+  var F = S.file, tab = S.fileTab || "wash";
+  if (!F.rg) { S.file = null; S.src = null; return chooserView(); }        /* a file read by an older version of the app */
+  var acts = '<button class="icob" data-act="fileClose" aria-label="Close the file">' + ic("x") + "</button>";
+  var body = '<div class="devhead file"><div class="top"><div style="min-width:0"><b class="nm">' + esc(F.meta.model || "SDDB export") + (F.meta.firmware ? " · v" + esc(F.meta.firmware) : "") + '</b><div class="small" style="margin:0;overflow-wrap:anywhere">' + esc(F.name) + (F.meta.serial ? " · S/N " + esc(F.meta.serial) : "") + '</div></div><span class="pill st-ok">' + ic("folder") + "Real data</span></div>" +
+    '<div class="small" style="margin:6px 0 0">' + rgT(F.first) + " – " + rgT(F.last) + " · " + fmt(F.events.length) + ' events</div><label class="btn sm" style="margin-top:10px;cursor:pointer">' + ic("upload", "s") + 'Open another file<input type="file" id="expFile" accept=".csv,.txt,.xlsx,.xls" hidden></label></div>';
+  body += '<div class="tabs scroll" role="tablist">' + [["wash", "Washes"], ["alarm", "Alarms"], ["trend", "Trends"], ["events", "Events"]].map(function (t) { return '<button data-act="fileTab" data-arg="' + t[0] + '" aria-pressed="' + (tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + '</div><div style="padding-top:14px">';
+  if (tab === "wash") body += rgWashes(F.rg, null);
+  else if (tab === "alarm") body += rgAlarms(F.rg, null);
+  else if (tab === "trend") body += rgTrends(F.rg, null);
+  else body += '<div class="rows">' + F.events.slice(-60).reverse().map(function (e) { return '<div class="row"><span class="tx"><span class="t" style="font-size:14px">' + esc(e.grp || "Event " + e.num) + '</span><span class="s">' + dmyK(e.key) + " " + e.time + (e.desc ? " · " + esc(e.desc) : "") + " · No. " + e.num + "</span></span></div>"; }).join("") + '</div><p class="small">The latest 60 of ' + fmt(F.events.length) + " events.</p>";
+  return { title: "My systems", sub: "SDDB export · real data", actions: acts, body: body + "</div>", after: tab === "wash" ? bindCharts : null };
+};
+
+Object.assign(ACT, {
+  period: function (a) { S.period = a === "custom" ? "custom" : +a; S.washShow = 25; render(); },
+  washMore: function () { S.washShow += 50; render(); },
+  allAlarms: function () { S.allAlarms = !S.allAlarms; render(); },
+  sysFilter: function (a) { S.sysFilter = S.sysFilter === a ? "all" : a; render(); }
+});
+Object.assign(IN, {
+  rangeFrom: function (el) { if (!el.value) return; S.range.from = el.value; store.set("range", S.range); render(); },
+  rangeTo: function (el) { if (!el.value) return; S.range.to = el.value; store.set("range", S.range); render(); },
+  sysSort: function (el) { S.sysSort = el.value; store.set("sysSort", el.value); render(); },
+  sysGroup: function (el) { S.sysGroup = el.value; store.set("sysGroup", el.value); render(); }
 });
 
 
