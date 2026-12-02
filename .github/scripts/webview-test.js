@@ -2,11 +2,11 @@
 const { _android: android } = require('playwright-core');
 const { execSync } = require('child_process');
 const fs = require('fs');
-const sh = c => execSync(c, { encoding: 'utf8' }).trim();
+const sh = c => execSync(c, { encoding: 'utf8', timeout: 30000 }).trim();
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const out = [];
 const log = (...a) => { const s = a.join(' '); console.log(s); out.push(s); };
-const shot = n => { try { execSync(`adb exec-out screencap -p > shots/${n}.png`); } catch (e) { log('screenshot failed', n); } };
+const shot = n => { try { execSync(`adb exec-out screencap -p > shots/${n}.png`, { timeout: 30000 }); } catch (e) { log('screenshot failed', n); } };
 const save = () => fs.writeFileSync('shots/results.txt', out.join('\n') + '\n');
 const bar = async p => ((await p.textContent('#appbar')) || '').replace(/\s+/g, ' ').trim().slice(0, 50);
 const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (await p.evaluate(fn).catch(() => false)) return true; await wait(250); } return false; };
@@ -40,18 +40,6 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   log('   In Files (Documents/MPX Assist/Data sheets):', pub.split('\n').filter(l => /\.pdf/.test(l)).map(l => l.replace(/^.*\d\d:\d\d /, '')).join(', ') || pub.slice(0, 160));
   shot('04_docs_saved_first');
 
-  // videos
-  await page.click('[data-act="libTab"][data-arg="videos"]'); await wait(800);
-  shot('05_videos');
-  await page.click('[data-act="openVideo"][data-arg="V06"]'); await wait(1500);
-  const v = await page.evaluate(() => new Promise(r => { const el = document.querySelector('video'); if (!el) return r('no video element'); const done = () => r('readyState ' + el.readyState + ', ' + (el.duration || 0).toFixed(1) + ' s'); if (el.readyState >= 1) done(); else { el.addEventListener('loadedmetadata', done); setTimeout(done, 8000); } }));
-  log('3. Video V06:', v);
-  await page.evaluate(() => { const el = document.querySelector('video'); if (el) { el.muted = true; el.play().catch(() => {}); } }); await wait(2500);
-  log('   Playing:', await page.evaluate(() => { const el = document.querySelector('video'); return el ? (el.currentTime > 0.2 ? 'yes, ' + el.currentTime.toFixed(1) + ' s' : 'no, ' + el.currentTime) : 'none'; }));
-  shot('06_video');
-  sh('adb shell input keyevent 4'); await wait(800);
-  await page.click('[data-act="libTab"][data-arg="docs"]'); await wait(500);
-
   // service: the USB plugin answers (no adapter on the emulator)
   await page.click('[data-act="tab"][data-arg="svc"]'); await wait(600);
   await page.click('[data-act="usbConnect"]');
@@ -75,6 +63,21 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   await page.waitForSelector('.errbox', { timeout: 30000 }).catch(() => {});
   log('   SDDB live, made-up account:', ((await page.textContent('.errbox').catch(() => null)) || 'no answer').trim());
   shot('08_sddb_answer');
+
+  save();
+  // videos (late: the emulator's software GPU has died during playback once)
+  await page.click('[data-act="tab"][data-arg="docs"]'); await wait(600);
+  await page.click('[data-act="libTab"][data-arg="videos"]'); await wait(800);
+  shot('05_videos');
+  await page.click('[data-act="openVideo"][data-arg="V06"]'); await wait(1500);
+  const v = await page.evaluate(() => new Promise(r => { const el = document.querySelector('video'); if (!el) return r('no video element'); const done = () => r('readyState ' + el.readyState + ', ' + (el.duration || 0).toFixed(1) + ' s'); if (el.readyState >= 1) done(); else { el.addEventListener('loadedmetadata', done); setTimeout(done, 8000); } }));
+  log('3. Video V06:', v);
+  await page.evaluate(() => { const el = document.querySelector('video'); if (el) { el.muted = true; el.play().catch(() => {}); } }); await wait(2500);
+  log('   Playing:', await page.evaluate(() => { const el = document.querySelector('video'); return el ? (el.currentTime > 0.2 ? 'yes, ' + el.currentTime.toFixed(1) + ' s' : 'no, ' + el.currentTime) : 'none'; }));
+  shot('06_video');
+  sh('adb shell input keyevent 4'); await wait(800);
+  await page.click('[data-act="libTab"][data-arg="docs"]'); await wait(500);
+  await page.click('[data-act="tab"][data-arg="sys"]'); await wait(800);
 
   // back button: from My systems to Documents, then exit
   await page.evaluate(() => document.activeElement && document.activeElement.blur()); await wait(600);

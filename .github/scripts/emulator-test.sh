@@ -7,9 +7,9 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
 adb shell am start -W -n eu.saier.mobile.concept/.MainActivity
 sleep 8
-node .github/scripts/webview-test.js
+timeout 900 node .github/scripts/webview-test.js
 R=$?
-adb logcat -d > shots/logcat.txt
+timeout 60 adb logcat -d > shots/logcat.txt || echo "logcat not available (emulator gone?)" >> shots/results.txt
 if grep -q "FATAL EXCEPTION" shots/logcat.txt; then echo "APP CRASHED (see logcat.txt)" | tee -a shots/results.txt; R=1; fi
 cat shots/results.txt
 exit $R
