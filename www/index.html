@@ -683,6 +683,21 @@ details.ag .cnt{font-weight:700;color:var(--ink)}
 .mdl{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--red);margin-bottom:2px}
 .kpis button.kpi{border-top-width:4px}
 
+/* v0.8.1 · chemicals added to / removed from a program step */
+.dosr.dos3{grid-template-columns:1fr 1fr 34px}
+.dosr.dos3 select:first-child{grid-column:1 / 3}
+.dosr.dos3 .rm{grid-column:3;grid-row:1;width:34px;height:34px}
+.dosr.dos3 .dl:last-of-type{grid-column:2 / 4}
+.dosr .dl .unit{height:36px;width:auto;min-width:74px;padding:0 6px;font-size:13px}
+.dosr.new{background:#f1f8ec}
+.dosr.new .nwtag{grid-column:1 / -1;font-size:12px;color:#2e7d32;font-weight:600}
+.dosr.none{display:block;padding:10px 12px;color:var(--muted)}
+.addc{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 12px;border:0;border-bottom:1px solid var(--line);background:#fff;color:var(--red, #e2001a);font:600 14px/1 inherit;text-align:left;cursor:pointer}
+.addc:active{background:var(--tint2)}
+.costs .crow.two{flex-wrap:wrap;row-gap:6px}
+.costs .crow.two .tx{flex:1 1 100%}
+.costs .crow.two .cin{flex:1 1 0;justify-content:flex-end}
+
 /* Android app: always full screen, the system draws the status bar */
 html,body{height:100%;background:#fff}
 .stage{display:block;padding:0;min-height:0;height:100%}
@@ -795,8 +810,9 @@ var fmt1 = function (n) { return (+n).toLocaleString("en-GB", { minimumFractionD
 var eur = function (n, d) { d = d == null ? 2 : d; return "€" + (+n).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
 var KEY = "saierAppProto_v2_";
-var APP = { v: "0.8", date: "3 December 2026" };
+var APP = { v: "0.8.1", date: "3 December 2026" };
 var CHANGES = [
+  ["0.8.1", "3 Dec 2026", ["SSC: add chemicals to a program step and remove them, written like System Center (free dosage slot, linked into the step)", "Wi-Fi: looks for the modem in the cabinet first (192.168.1.1:8000, as System Center), other address can be entered", "PDF report with the SAIER logo in large", "Costs: where SDDB has no product price, enter the price your customer pays", "Service: pump tube counter read from any SDDB answer format; says so when SDDB sends none"]],
   ["0.8", "3 Dec 2026", ["Tabs: Assist (documents and videos), My systems, SSC, Account", "Terms of use and privacy notice to accept on first use (GDPR), in Account at any time, plus Delete app data", "SDDB sign-in can be saved on the phone, encrypted, and opened with fingerprint, face or screen lock", "My systems: model, city and FW on every system; serial number in Details", "Service dashboard per system: water depot pumping time, pump tube hours, service events, delay times, empty signals, error messages", "Periods: last 24 h, yesterday, 7 days, this week, last week, 30 and 90 days, dates", "Washes: tap a number for the washes behind it, filter by result, machine and program, rewash shortcut, day timeline, details of every wash", "Alarms grouped per product and machine; empty signal over 5 minutes called out", "Trends with two decimals, a time axis and tap-for-values", "Costs: your own cost prices per chemical, margin in total and per program", "PDF report of a system, saved in Files and shared by WhatsApp, e-mail…", "SSC: setups saved in and loaded from Documents/MPX Assist/Setups", "More contrast on cards, lists and tables"]],
   ["0.7", "2 Dec 2026", ["Service reads and programs the MPX like System Center: dosing system, products, machines, dosing programs, display text, location, clock", "Programming needs the SDDB right for remote configuration; only changed values are written and read back to check them", "Connection: echoes of the optical head are ignored, both signal-line settings are tried, Wi-Fi through the SCoM module added", "Counters as pump runtimes with estimated volumes, live status of the dosing cycle", "Saved data sheets and configurations also go to Files → Documents → MPX Assist", "My systems: model shown on every system", "New name MPX Assist and start screen with the MPX"]],
   ["0.6", "2 Dec 2026", ["Service: real USB connection to the dosing system (optical adapter), read only: device type, firmware, name, clock, counters, status, communication log", "Documents redesigned: saved first, data sheets open inside the app and can be saved for offline use", "Videos: the MPX video series, two ready videos play offline", "My systems: sort and group (needs attention first, customer, place, device type, status), period of 7 / 30 / 90 days or your own dates", "Washes, alarms and trends analysed with the Report Generator V1.30 rules, for SDDB live and export files", "Android app shows only real data: the sample organisation stays in the web concept"]],
@@ -2752,18 +2768,23 @@ function wifiXfer(dst, ver, pwd, cmd, data, o) {
 }
 function wifiConnect() {
   if (!usbAvail()) return;
-  USBX.via = "wifi"; USBX.st = "connecting"; USBX.err = ""; USBX.data = {}; USBX.step = "Looking for the WLAN module…"; USBX.pct = 0; render();
+  USBX.via = "wifi"; USBX.st = "connecting"; USBX.err = ""; USBX.data = {}; USBX.step = "Looking for the modem…"; USBX.pct = 0; render();
   CAP.nativePromise("ScomNet", "info", {}).catch(function () { return {}; }).then(function (inf) {
-    if (inf && inf.wifi === false) throw new Error("The phone is not on a Wi-Fi network. Join the system’s Wi-Fi (the SCoM hotspot or the modem in the cabinet) in Android settings, then come back and tap Connect.");
+    if (inf && inf.wifi === false) throw new Error("The phone is not on a Wi-Fi network. Join the Wi-Fi of the modem in the cabinet in Android settings, then come back and tap Wi-Fi.");
     WIFI.gateway = (inf && inf.gateway) || "";
-    var saved = store.get("wifiHost", ""), cand = [];
+    /* The cabinet modem first: there the SCoM module sits behind the modem's port 8000 (SAIER System Center 1.46 tries 192.168.4.1:80, then
+       192.168.1.1:8000). Port 80 of a modem is its own admin page, so the gateway is tried on port 80 only when it is the module's hotspot. */
+    var manual = store.get("wifiHostManual", ""), saved = store.get("wifiHost", ""), gw = WIFI.gateway, cand = [];
+    if (manual) cand.push(manual);
     if (saved) cand.push(saved);
-    if (WIFI.gateway) cand.push(WIFI.gateway + ":80");
-    cand.push("192.168.4.1:80", "192.168.1.1:8000");
+    if (gw && gw !== "192.168.4.1") cand.push(gw + ":8000");
+    cand.push("192.168.1.1:8000");
+    if (gw === "192.168.4.1") cand.push(gw + ":80");
+    cand.push("192.168.4.1:80");
     cand = cand.filter(function (x, i) { return cand.indexOf(x) === i; });
     function tryHost(i) {
-      if (i >= cand.length) throw new Error("No SAIER WLAN module answered on this Wi-Fi network. Check that the phone is connected to the system’s network (" + (WIFI.gateway ? "gateway " + WIFI.gateway : "no gateway") + ").");
-      var hp = cand[i].split(":"); WIFI.host = hp[0]; WIFI.port = +hp[1] || 80; USBX.step = "Contacting the WLAN module…"; render();
+      if (i >= cand.length) throw new Error("The dosing system did not answer on this Wi-Fi (tried " + cand.join(", ") + "). Check that the phone is on the Wi-Fi of the modem in the cabinet and that the modem is connected to the SCoM module. If the modem uses another address, enter it under “Other address”.");
+      var hp = cand[i].split(":"); WIFI.host = hp[0]; WIFI.port = +hp[1] || 80; USBX.step = "Contacting " + cand[i] + "…"; render();
       return wifiHandshake().then(function () { return cand[i]; }, function (e) { usbLog("info", null, cand[i] + ": " + e.message); if (/refused the connection/.test(e.message)) throw e; return tryHost(i + 1); });
     }
     return tryHost(0);
@@ -2781,7 +2802,20 @@ function wifiConnect() {
     return devConnected(m);
   }).catch(function (e) { USBX.st = "idle"; USBX.err = e && e.message ? e.message : String(e); render(); });
 }
-if (ENV === "app") Object.assign(ACT, { wifiConnect: function () { wifiConnect(); } });
+if (ENV === "app") Object.assign(ACT, {
+  wifiConnect: function () { wifiConnect(); },
+  wifiAddr: function () {
+    var cur = store.get("wifiHostManual", "");
+    sheet('<h2>Other Wi-Fi address</h2><p class="small">Only needed when the modem in the cabinet does not use the SAIER default (192.168.1.1, port 8000). Ask the installer or look at the modem label.</p><div class="frow wide"><span class="fl">Address and port</span><span class="fi"><input class="inp" id="wifiAddrIn" inputmode="url" placeholder="192.168.1.1:8000" value="' + esc(cur) + '" autocomplete="off"></span></div><div class="btns"><button class="btn pri blk" data-act="wifiAddrSave">Save and connect</button>' + (cur ? '<button class="btn blk" data-act="wifiAddrClear">Use the default addresses</button>' : "") + '<button class="btn blk ghost" data-act="closeSheet">Cancel</button></div>');
+  },
+  wifiAddrSave: function () {
+    var v = ($("#wifiAddrIn").value || "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (!/^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/.test(v)) { toast("Enter an address like 192.168.1.1:8000"); return; }
+    if (v.indexOf(":") < 0) v += ":8000";
+    store.set("wifiHostManual", v); closeSheet(); wifiConnect();
+  },
+  wifiAddrClear: function () { store.set("wifiHostManual", ""); store.set("wifiHost", ""); closeSheet(); toast("Default addresses: modem 192.168.1.1:8000, SCoM hotspot 192.168.4.1"); render(); }
+});
 
 /* ================================================================ 3d · SERVICE · read and program an MPX like System Center 1.46
    Memory areas (block command 0x0B / write 0x800B, data = mem_adr(2) block_id(2) [+ 512 bytes]):
@@ -2939,15 +2973,76 @@ function patchPrograms(cfg, base, touched) {             /* in-place edits only:
       var bs = b.steps[j]; if (!bs || bs.addr !== st.addr) return; var q = st.addr * 24;
       if (st.name !== bs.name) str("step", q + 8, 16, st.name, 1);
       if (!!st.prio !== !!bs.prio) { var v7 = areaByte("step", q + 7); areaSet("step", q + 7, st.prio ? v7 | 16 : v7 & ~16); mark("step", q + 7); }
-      st.dos.forEach(function (d, k) {
-        var bd = bs.dos[k]; if (!bd || bd.addr !== d.addr) return; var r = d.addr * 8;
+      var bmap = {}; bs.dos.forEach(function (x) { bmap[x.addr] = x; });
+      st.dos.forEach(function (d) {
+        var bd = d.addr == null ? null : bmap[d.addr]; if (!bd) return; var r = d.addr * 8;
         if (+d.p !== +bd.p) { var pv = Math.max(0, Math.min(65535, Math.round(+d.p))); areaSet("dosg", r, pv); areaSet("dosg", r + 1, pv >> 8); mark("dosg", r); mark("dosg", r + 1); }
         if (+d.delay !== +bd.delay) { var dv = Math.max(0, Math.min(65535, Math.round(+d.delay))); areaSet("dosg", r + 2, dv); areaSet("dosg", r + 3, dv >> 8); mark("dosg", r + 2); mark("dosg", r + 3); }
         if (+d.amt !== +bd.amt) { var av = d.arg ? Math.round(+d.amt * 128) : Math.round(+d.amt); av = Math.max(0, Math.min(65535, av)); areaSet("dosg", r + 4, av); areaSet("dosg", r + 5, av >> 8); mark("dosg", r + 4); mark("dosg", r + 5); }
       });
+      if (bs.dos.map(dosKey).join(",") !== st.dos.map(dosKey).join(",")) relinkStep(st, bs, mark, touched);
     });
   });
 }
+
+/* ---- adding and removing chemicals in a step. Same records as System Center 1.46 (MPX_v150.EncodeDosierung / Encode_DosierProgramme):
+   dosage = 8 bytes in area 0x13: product number (2), delay s (2), amount (2, x128 for ml/kg), next dosage (12 bits) + ml/kg flag (bit 15);
+   the step points to its first dosage in bytes 6/7 (12 bits, bits 12-15 keep priority and link flags); 4095 ends the chain;
+   bitmap at byte 218 of the dosing-system block: bit set = slot free. System Center rewrites everything compactly; the app only takes a free
+   slot and changes the pointers around it, so every other program stays byte for byte as it is. */
+function dosKey(d) { return d.addr == null ? "new" : String(d.addr); }
+function dosAlloc(taken) {
+  for (var pass = 0; pass < 2; pass++)
+    for (var i = 0; i < 2304; i++) {
+      if (taken[i] || !isFree(218, i)) continue;
+      if (pass === 0 && !DEVR.dosg[i >> 6]) continue;            /* first look in blocks the app already holds */
+      if (!DEVR.dosg[i >> 6]) { DEVR.dosg[i >> 6] = []; for (var z = 0; z < 512; z++) DEVR.dosg[i >> 6].push(0); }   /* a block with only free slots: written fresh, like System Center */
+      taken[i] = 1; return i;
+    }
+  return -1;
+}
+function relinkStep(st, bs, mark, touched) {
+  var taken = {}, addrs = st.dos.map(function (d) {
+    if (d.addr != null) return d.addr;
+    var a = dosAlloc(taken); if (a < 0) throw new Error("The dosing system has no free dosage slot left.");
+    var r = a * 8, pv = Math.max(1, Math.min(65535, Math.round(+d.p))), dv = Math.max(0, Math.min(65535, Math.round(+d.delay))), av = Math.max(0, Math.min(65535, d.arg ? Math.round(+d.amt * 128) : Math.round(+d.amt)));
+    [pv & 255, pv >> 8, dv & 255, dv >> 8, av & 255, av >> 8, 0xFF, (d.arg ? 0x80 : 0) | 0x0F].forEach(function (v, k) { areaSet("dosg", r + k, v); mark("dosg", r + k); });
+    return a;
+  });
+  addrs.forEach(function (a, i) {                               /* chain: each dosage points to the next one, the last one ends it */
+    var nx = i + 1 < addrs.length ? addrs[i + 1] : 4095, r = a * 8;
+    areaSet("dosg", r + 6, nx & 255); areaSet("dosg", r + 7, (areaByte("dosg", r + 7) & 0xF0) | (nx >> 8)); mark("dosg", r + 6); mark("dosg", r + 7);
+  });
+  var q = st.addr * 24, first = addrs.length ? addrs[0] : 4095;
+  areaSet("step", q + 6, first & 255); areaSet("step", q + 7, (areaByte("step", q + 7) & 0xF0) | (first >> 8)); mark("step", q + 6); mark("step", q + 7);
+  addrs.forEach(function (a) { if (isFree(218, a)) { DEVR.dos[218 + (a >> 3)] &= ~(1 << (a & 7)); touched.dos = 1; } });
+  bs.dos.forEach(function (bd) { if (addrs.indexOf(bd.addr) < 0) (touched.freeDos = touched.freeDos || []).push(bd.addr); });   /* removed: freed after all new slots are taken, so a slot is never reused in the same write */
+}
+function cfgProdName(n) { var p = SV.cfg && SV.cfg.products[n - 1]; return (p && p.name) || "Product " + n; }
+function dosText(d) { return cfgProdName(+d.p) + " · " + d.amt + " " + (d.arg ? "ml/kg" : "ml") + (+d.delay ? " · " + d.delay + " s delay" : ""); }
+function dosStructDiff(out, skip) {
+  SV.cfg.programs.forEach(function (pg) {
+    var bp = SV.base.programs.filter(function (x) { return x.id === pg.id; })[0]; if (!bp) return;
+    pg.steps.forEach(function (st, j) {
+      var bs = bp.steps[j]; if (!bs || bs.addr !== st.addr || bs.dos.map(dosKey).join(",") === st.dos.map(dosKey).join(",")) return;
+      var pre = "programs." + pg.id + ".steps." + j + ".dos.", lab = "Program " + (pg.name || pg.id) + " · step " + (j + 1) + (st.name ? " " + st.name : "");
+      skip.push(pre);
+      bs.dos.forEach(function (bd) { if (!st.dos.some(function (d) { return d.addr === bd.addr; })) out.push({ path: pre + "x" + bd.addr, label: lab + " · chemical removed", from: esc(dosText(bd)), to: "removed" }); });
+      st.dos.forEach(function (d) {
+        if (d.addr == null) { out.push({ path: pre + "new", label: lab + " · chemical added", from: "–", to: esc(dosText(d)) }); return; }
+        var bd = bs.dos.filter(function (x) { return x.addr === d.addr; })[0];
+        if (bd && (+bd.p !== +d.p || +bd.amt !== +d.amt || +bd.delay !== +d.delay)) out.push({ path: pre + d.addr, label: lab + " · " + cfgProdName(+bd.p), from: esc(dosText(bd)), to: esc(dosText(d)) });
+      });
+    });
+  });
+}
+var _diffListBase = diffList;
+diffList = function () {
+  if (!SV.cfg) return [];
+  var out = [], skip = [];
+  try { dosStructDiff(out, skip); } catch (e) { out = []; skip = []; }
+  return _diffListBase().filter(function (x) { return !skip.some(function (p) { return x.path.indexOf(p) === 0; }); }).concat(out);
+};
 
 /* ---- build the editable configuration from the raw bytes */
 function cfgBuild() {
@@ -3038,14 +3133,14 @@ function cfgWritePlan() {                                 /* patch copies of the
     if (JSON.stringify(a) === JSON.stringify(b) || a === undefined) return;
     fSet(f, copy[f.b], a); touched[f.b] = 1;
   });
-  try { patchPrograms(SV.cfg, SV.base, touched); } catch (e) { DEVR = cur; throw e; }
+  try { patchPrograms(SV.cfg, SV.base, touched); (touched.freeDos || []).forEach(function (a) { copy.dos[218 + (a >> 3)] |= 1 << (a & 7); touched.dos = 1; }); delete touched.freeDos; } catch (e) { DEVR = cur; throw e; }
   DEVR = cur;
   var steps = [];
   if (touched.cfg1) steps.push({ l: "configuration 1", cmd: 0x801C, data: copy.cfg1, k: "cfg1" });
   if (touched.cfg2) steps.push({ l: "configuration 2", cmd: 0x801E, data: copy.cfg2, k: "cfg2" });
   if (touched.name) steps.push({ l: "display text", cmd: 0x8018, data: copy.name, k: "name" });
-  if (touched.dos) steps.push({ l: "dosing system", mem: 1, blk: 0, k: "dos" });
   ["dosg", "step", "prog"].forEach(function (a) { Object.keys(touched).filter(function (t) { return t.indexOf(a + ":") === 0; }).forEach(function (t) { var b = +t.split(":")[1]; steps.push({ l: { prog: "programs", step: "program steps", dosg: "dosages" }[a] + " block " + b, mem: AREA_MEM[a], blk: b, area: a }); }); });
+  if (touched.dos) steps.push({ l: "dosing system", mem: 1, blk: 0, k: "dos" });   /* after the records: a new dosage is linked before its slot is marked used, a removed one is unlinked before its slot is freed */
   if (touched.infoA) steps.push({ l: "machine settings", mem: 0x20, blk: 0, k: "infoA" });
   if (touched.mv) steps.push({ l: "machines", mem: 2, blk: 0, k: "mv" });
   if (touched.pv) steps.push({ l: "products", mem: 3, blk: 0, k: "pv" });
@@ -3129,7 +3224,9 @@ function realBar() {
 function svcConnectHTML() {
   var body = '<div class="login"><div class="hero">' + ic("usb") + "<h2>Connect a dosing system</h2><p>Read and change the settings on site, like System Center.</p></div></div>";
   body += '<button class="opt" data-act="usbConnect"><span class="ico-tile">' + ic("usb") + '</span><span class="tx"><b>USB cable</b><span class="s">Optical adapter or the device’s USB-C port, through the OTG adapter.</span></span>' + ic("chev", "s chev") + "</button>";
-  body += '<button class="opt" data-act="wifiConnect"><span class="ico-tile">' + ic("wifi") + '</span><span class="tx"><b>Wi-Fi</b><span class="s">First join the system’s Wi-Fi in Android settings (SCoM module or the modem in the cabinet).</span></span>' + ic("chev", "s chev") + "</button>";
+  body += '<button class="opt" data-act="wifiConnect"><span class="ico-tile">' + ic("wifi") + '</span><span class="tx"><b>Wi-Fi</b><span class="s">Through the modem in the cabinet: join the modem’s Wi-Fi in Android settings, then tap here.</span></span>' + ic("chev", "s chev") + "</button>";
+  var wm = store.get("wifiHostManual", ""), wl = store.get("wifiHost", "");
+  body += '<p class="small" style="margin:6px 4px 0">' + (wm ? "Wi-Fi address set by hand: <b>" + esc(wm) + "</b> · " : wl ? "Last Wi-Fi connection: " + esc(wl) + " · " : "The app looks for the modem at 192.168.1.1:8000, then for the SCoM module’s own Wi-Fi. ") + '<button class="linkb" data-act="wifiAddr">Other address</button></p>';
   if (USBX.err) body += '<div class="lockbox errbox" style="margin-top:12px">' + ic("alert", "s") + "<span>" + esc(USBX.err) + "</span></div>";
   body += '<p class="small" style="text-align:center;margin-top:18px"><button class="linkb" data-act="diag">Diagnostics</button></p>';
   return body;
@@ -3210,7 +3307,7 @@ function realSec(k) {
     var q = (SV.q || "").trim().toLowerCase(), list = c.programs.filter(function (pg) { return !q || (pg.name + " " + pg.sel).toLowerCase().indexOf(q) >= 0; });
     body += '<div class="search">' + ic("search", "s") + '<input type="search" placeholder="Search ' + c.programs.length + ' programs" value="' + esc(SV.q || "") + '" data-in="svQ" aria-label="Search programs"></div>';
     body += list.length ? '<div class="menu" style="margin-top:10px">' + list.map(function (pg) { var k2 = nDiff("programs." + pg.id + "."); return '<button class="row" data-act="cfgProg" data-arg="' + pg.id + '"><span class="ico-tile">' + ic("folder") + '</span><span class="tx"><span class="t">' + esc(pg.name || "Program " + (pg.addr + 1)) + '</span><span class="s">' + pg.steps.map(function (st) { return esc(st.name); }).join(" › ") + (pg.mach.some(Boolean) ? " · machines " + pg.mach.map(function (v, i) { return v ? i + 1 : null; }).filter(Boolean).join(", ") : "") + "</span></span>" + (k2 ? '<span class="badge">' + k2 + "</span>" : "") + ic("chev", "s chev") + "</button>"; }).join("") + "</div>" : '<div class="empty"><p>' + (c.programs.length ? "No program matches." : "No dosing programs were read from the device.") + "</p></div>";
-    body += '<p class="small" style="margin-top:10px">Names, machines, amounts and delays can be changed here. Adding, deleting or reordering programs and steps stays in System Center for now.</p>';
+    body += '<p class="small" style="margin-top:10px">Names, machines, chemicals, amounts and delays can be changed here, and chemicals can be added to or removed from a step. Adding, deleting or reordering programs and steps stays in System Center for now.</p>';
   } else if (k === "dev") {
     var lines = ""; for (var l = 0; l < 3; l++) lines += fText("dev.display." + l, "Display text line " + (l + 1), 16, { mono: true });
     body += grp("Display text", lines + chk("dev.showStatus", "Show status messages in the display"));
@@ -3254,12 +3351,19 @@ function realProg(id) {
   pg.steps.forEach(function (st, j) {
     var sb = b + "steps." + j + ".";
     body += '<div class="stepc"><div class="sh"><span class="ix">' + (j + 1) + '</span><input class="inp' + (chg(sb + "name") ? " chg" : "") + '" maxlength="16" data-cfg="' + sb + 'name" data-t="text" value="' + esc(st.name) + '"' + dis + ' aria-label="Step name"></div>';
+    var bst = SV.base.programs[ix] && SV.base.programs[ix].steps[j], bdos = {};
+    if (bst && bst.addr === st.addr) bst.dos.forEach(function (x) { bdos[x.addr] = x; });
     body += st.dos.map(function (x, k) {
-      var db = sb + "dos." + k + ".";
-      return '<div class="dosr dos3' + (chg(db + "p") || chg(db + "amt") || chg(db + "delay") ? " chg" : "") + '"><select class="inp" data-cfg="' + db + 'p" data-t="num"' + dis + ' aria-label="Product">' + prodOpts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === x.p ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + (x.p > nPos() || x.p < 1 ? '<option value="' + x.p + '" selected>' + x.p + "</option>" : "") + "</select>" +
-        '<label class="dl"><input class="inp num" inputmode="decimal" data-cfg="' + db + 'amt" data-t="num" value="' + x.amt + '"' + dis + ' aria-label="Amount"><span>' + (x.arg ? "ml/kg" : "ml") + "</span></label>" +
-        '<label class="dl"><input class="inp num" inputmode="numeric" data-cfg="' + db + 'delay" data-t="num" value="' + x.delay + '"' + dis + ' aria-label="Delay"><span>s delay</span></label></div>';
+      var db = sb + "dos." + k + ".", nw = x.addr == null, bx = nw ? null : bdos[x.addr], ch = nw || !bx || +bx.p !== +x.p || +bx.amt !== +x.amt || +bx.delay !== +x.delay;
+      return '<div class="dosr dos3' + (ch ? " chg" : "") + (nw ? " new" : "") + '"><select class="inp" data-cfg="' + db + 'p" data-t="num"' + dis + ' aria-label="Product">' + prodOpts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === +x.p ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + (x.p > nPos() || x.p < 1 ? '<option value="' + x.p + '" selected>' + x.p + "</option>" : "") + "</select>" +
+        (w ? '<button class="icob rm" data-act="rdosDel" data-arg="' + ix + "|" + j + "|" + k + '" aria-label="Remove this chemical from the step">' + ic("x", "s") + "</button>" : "") +
+        '<label class="dl"><input class="inp num" inputmode="decimal" data-cfg="' + db + 'amt" data-t="num" value="' + x.amt + '"' + dis + ' aria-label="Amount">' +
+        (nw ? '<select class="inp unit" data-cfg="' + db + 'arg" data-t="num" aria-label="Unit"><option value="1"' + (x.arg ? " selected" : "") + '>ml/kg</option><option value="0"' + (x.arg ? "" : " selected") + ">ml</option></select>" : "<span>" + (x.arg ? "ml/kg" : "ml") + "</span>") + "</label>" +
+        '<label class="dl"><input class="inp num" inputmode="numeric" data-cfg="' + db + 'delay" data-t="num" value="' + x.delay + '"' + dis + ' aria-label="Delay"><span>s delay</span></label>' +
+        (nw ? '<span class="nwtag">New · ' + (+x.amt > 0 ? "programmed with the next “Program device”" : "enter the amount") + "</span>" : "") + "</div>";
     }).join("");
+    if (!st.dos.length) body += '<div class="dosr none"><span class="small">No chemical in this step.</span></div>';
+    if (w && st.dos.length < 20) body += '<button class="addc" data-act="rdosAdd" data-arg="' + ix + "|" + j + '">' + ic("plus", "s") + "Add chemical</button>";
     body += '<div class="ft"><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" class="chk" data-cfg="' + sb + 'prio" data-t="bool"' + (st.prio ? " checked" : "") + dis + ">Prioritize step</label></div></div>";
   });
   return { title: esc(pg.name || "Program"), sub: "Dosing program · " + esc(c.type), body: body, bar: realBar() };
@@ -3308,9 +3412,25 @@ if (ENV === "app") {
       ACT.cfgReadGo();
     },
     cfgReadGo: function () { closeSheet(); if (!SV.real) return; S.stack = []; devReadAll().then(function () { toast("Configuration read from the device"); }); },
+    rdosAdd: function (a) {
+      var k = a.split("|"), pg = SV.cfg.programs[+k[0]], st = pg && pg.steps[+k[1]]; if (!st || !canEditCfg()) return;
+      var used = st.dos.map(function (d) { return +d.p; }), n = nPos(), p = 1, i, arg = null;
+      for (i = 1; i <= n; i++) if (used.indexOf(i) < 0) { p = i; break; }
+      if (st.dos.length) arg = st.dos[st.dos.length - 1].arg; else SV.cfg.programs.some(function (q) { return q.steps.some(function (t) { if (t.dos.length) { arg = t.dos[0].arg; return true; } }); });
+      st.dos.push({ addr: null, p: p, amt: 0, delay: 0, arg: arg == null ? 1 : arg });
+      render();
+      setTimeout(function () { var el = document.querySelector('[data-cfg="programs.' + k[0] + ".steps." + k[1] + ".dos." + (st.dos.length - 1) + '.amt"]'); if (el) { el.focus(); el.select(); } }, 60);
+    },
+    rdosDel: function (a) {
+      var k = a.split("|"), st = SV.cfg.programs[+k[0]] && SV.cfg.programs[+k[0]].steps[+k[1]]; if (!st || !canEditCfg()) return;
+      var d = st.dos.splice(+k[2], 1)[0]; render();
+      toast(d && d.addr == null ? "Added chemical taken out again" : "Chemical removed from the step · applied with “Program device”");
+    },
     cfgProgram: function () {
       if (!SV.real) return;
       if (!canEditCfg()) { toast("Programming needs the SDDB right"); return; }
+      var miss = []; SV.cfg.programs.forEach(function (pg) { pg.steps.forEach(function (st, j) { st.dos.forEach(function (d) { if (d.addr == null && !(+d.amt > 0)) miss.push((pg.name || "Program") + " · step " + (j + 1)); }); }); });
+      if (miss.length) { toast("Enter an amount for the added chemical: " + miss[0]); return; }
       var L = diffList(); if (!L.length) return;
       sheet("<h2>Program the device?</h2><p class=\"small\" style=\"margin:0\">" + esc(SV.cfg.type) + " · " + (USBX.via === "wifi" ? "Wi-Fi" : "USB") + " · applied immediately</p><div class=\"diff\">" + L.slice(0, 14).map(function (c) { return "<div><b>" + esc(c.label) + "</b><span><s>" + c.from + "</s> → <em>" + c.to + "</em></span></div>"; }).join("") + (L.length > 14 ? '<div><span class="small" style="margin:0">and ' + (L.length - 14) + " more</span></div>" : "") + "</div>" +
         '<p class="small">The current device setup is saved in Files (MPX Assist/Setups) first. After writing, the app reads the values back to check them.</p><div class="small" id="wstep" hidden></div><div class="prog" id="wbar" hidden><i></i></div><div class="btns"><button class="btn pri blk" id="wgo" data-act="cfgProgramGo">' + ic("upload", "s") + 'Back up and program</button><button class="btn blk" id="wno" data-act="closeSheet">Cancel</button></div>');
@@ -4573,6 +4693,16 @@ rgTrends = function (a, pi) {
 };
 
 /* ---- Service dashboard (as on sddb.eu/installations/<id>/service) */
+function cntVal(o, re, depth) {                          /* a counter from the /counter answer: total counters first, in whatever nesting SDDB sends */
+  depth = depth || 0; if (!o || typeof o !== "object" || depth > 5) return null;
+  if (!depth && o.counter_sum != null) { var cs = cntVal(o.counter_sum, re, 1); if (cs != null) return cs; }
+  if (Array.isArray(o)) { for (var i = o.length - 1; i >= 0; i--) { var a = cntVal(o[i], re, depth + 1); if (a != null) return a; } return null; }
+  var ks = Object.keys(o), j, v;
+  for (j = 0; j < ks.length; j++) if (re.test(ks[j])) { v = o[ks[j]]; if (v != null && typeof v === "object") v = v.value != null ? v.value : v.val; if (v != null && v !== "" && isFinite(+v)) return +v; }
+  for (j = 0; j < ks.length; j++) if (ks[j] !== "counter_day" && o[ks[j]] && typeof o[ks[j]] === "object") { v = cntVal(o[ks[j]], re, depth + 1); if (v != null) return v; }
+  return null;
+}
+function cntKeys(o, out, depth) { out = out || []; depth = depth || 0; if (!o || typeof o !== "object" || depth > 3) return out; Object.keys(o).forEach(function (k) { if (o[k] && typeof o[k] === "object") cntKeys(o[k], out, depth + 1); else if (out.indexOf(k) < 0) out.push(k); }); return out; }
 var SVC_EV_RE = /service|calibrat|kalibr|tube.*(chang|replac|reset)|hose.*(chang|replac|reset)|counter.*reset|password|parameter|configuration|konfig|firmware|update|maintenance|wartung|bootload|factory|venting|prim/i;
 function gaugeSVG(h) {
   var cx = 120, cy = 112, r = 92, w = 34, f = function (v) { return Math.PI * (1 - Math.min(1, Math.max(0, v / TUBE.max))); }, arc = function (a0, a1, col) { var x0 = cx + r * Math.cos(a0), y0 = cy - r * Math.sin(a0), x1 = cx + r * Math.cos(a1), y1 = cy - r * Math.sin(a1); return '<path d="M' + x0.toFixed(1) + " " + y0.toFixed(1) + " A" + r + " " + r + " 0 0 1 " + x1.toFixed(1) + " " + y1.toFixed(1) + '" stroke="' + col + '" stroke-width="' + w + '" fill="none"/>'; };
@@ -4588,8 +4718,9 @@ function svcDash(d, c, cnt, pi) {
   h += ws.length ? '<div class="card">' + tsChart(ws, Object.assign({ dp: 2, unit: "s", aria: "Pumping time water depot" }, B)) + "</div>" : '<p class="small">No water depot readings in this period.</p>';
   h += '<div class="h-sect">Total operating time pump tube</div>';
   if (cnt.st === "ok") {
-    var cs = (cnt.data && (cnt.data.counter_sum || cnt.data)) || {}, tube = num(cs.trousers_abs != null ? cs.trousers_abs : cs.tube_abs) / 3600, pump = num(cs.total_abs) / 3600, st = tube >= TUBE.red ? ["crit", "Replace the pump tube now"] : tube >= TUBE.replace ? ["warn", "Pump tube due for replacement"] : ["ok", "Within the service interval"];
-    h += '<div class="card gaugec">' + gaugeSVG(tube) + '<dl class="kv"><dt>Pump tube</dt><dd><b>' + fmtDp(tube, 1) + " h</b></dd><dt>Dosing pump</dt><dd>" + fmtDp(pump, 1) + ' h</dd></dl><div class="pill st-' + st[0] + '" style="margin-top:6px">' + st[1] + '</div><p class="small" style="margin:8px 0 0">Replace tube and rotor every ' + TUBE.replace + " operating hours (MPX service instructions). Orange from " + TUBE.replace + " h, red from " + TUBE.red + " h.</p></div>";
+    var tubeRaw = cntVal(cnt.data, /^(trousers|tube|hose)_abs$/i), pumpRaw = cntVal(cnt.data, /^total_abs$/i), tube = num(tubeRaw) / 3600, pump = num(pumpRaw) / 3600, st = tube >= TUBE.red ? ["crit", "Replace the pump tube now"] : tube >= TUBE.replace ? ["warn", "Pump tube due for replacement"] : ["ok", "Within the service interval"];
+    if (tubeRaw == null) h += '<div class="card"><p class="small" style="margin:0">SDDB sent no pump tube counter for this system' + (cntKeys(cnt.data).length ? " (fields received: " + esc(cntKeys(cnt.data).slice(0, 14).join(", ")) + ")" : "") + ".</p></div>";
+    else h += '<div class="card gaugec">' + gaugeSVG(tube) + '<dl class="kv"><dt>Pump tube</dt><dd><b>' + fmtDp(tube, 1) + " h</b></dd><dt>Dosing pump</dt><dd>" + fmtDp(pump, 1) + ' h</dd></dl><div class="pill st-' + st[0] + '" style="margin-top:6px">' + st[1] + '</div><p class="small" style="margin:8px 0 0">Replace tube and rotor every ' + TUBE.replace + " operating hours (MPX service instructions). Orange from " + TUBE.replace + " h, red from " + TUBE.red + " h.</p></div>";
   } else h += cnt.st === "loading" ? '<div class="empty"><span class="spin"></span></div>' : '<p class="small">The counters could not be loaded. ' + (cnt.err ? esc(liveMsg(cnt.err)) : "") + "</p>";
   var SE = (c.ev || a.events || []).filter(function (e) { return keep(e) && SVC_EV_RE.test(e.grp + " " + e.desc) && e.cat !== "error"; });
   h += '<div class="h-sect">Service events<span class="r">' + SE.length + "</span></div>" + (SE.length ? '<table class="t"><thead><tr><th>Date</th><th>Time</th><th>Description</th></tr></thead><tbody>' + SE.slice(-30).reverse().map(function (e) { return "<tr><td>" + dmyK(e.key) + "</td><td>" + e.time.slice(0, 5) + "</td><td>" + esc(e.grp + (e.desc ? " · " + e.desc : "")) + "</td></tr>"; }).join("") + "</tbody></table>" : '<div class="card"><p class="small" style="margin:0">No service events during the period.</p></div>');
@@ -4619,25 +4750,33 @@ LTABS.svc = function (d) {
 };
 
 /* ---- costs: SDDB prices (what the customer pays) and your own cost prices → margin per program */
-S.ownCost = store.get("ownCost", {});
+S.ownCost = store.get("ownCost", {}); S.salePrice = store.get("salePrice", {}); var LASTC = {}, LASTO = {};
+function setVal(o, k) { return o[k] != null && o[k] !== ""; }
+function costArgs(prods) {                               /* price lists sent to /report/dosing: customer prices typed in the app, own cost prices */
+  var sale = prods.filter(function (p) { return setVal(S.salePrice, costKey(p.n)); }).map(function (p) { return { number: +p.n, price: +S.salePrice[costKey(p.n)] }; });
+  var own = prods.filter(function (p) { return setVal(S.ownCost, costKey(p.n)) || setVal(S.salePrice, costKey(p.n)); }).map(function (p) { var k = costKey(p.n); return { number: +p.n, price: setVal(S.ownCost, k) ? +S.ownCost[k] : +S.salePrice[k] }; });
+  return { sale: sale.length ? JSON.stringify(sale) : null, own: prods.some(function (p) { return setVal(S.ownCost, costKey(p.n)); }) ? JSON.stringify(own) : null };
+}
 function costKey(n) { return (LIVE.tenant || "") + "|" + n; }
 function priceNow(det) { var pl = (det && det.price) || []; if (!pl.length) return null; var p = pl.slice().sort(function (a2, b2) { return String(a2.valid_from).localeCompare(String(b2.valid_from)); }); return num(p[p.length - 1].price); }
 LTABS.cost = function (d) {
   var pi = perInfo(), fd = pi.from ? new Date(pi.from).toISOString().slice(0, 19) : pi.first, q = { "first-date": fd, "last-date": pi.last, "previous-year": 1, "programme-items": 1 };
-  var c = liveLoad("dos" + d.id + "-" + fd + "-" + pi.last, "/devices/" + d.id + "/report/dosing", q), h = perSeg2();
-  if (c.st !== "ok") return h + liveState(c, "the cost report") + (c.st === "err" ? '<p class="note">Cost reports exist for MPX systems (SDDB API, chapter 8).</p>' : "");
   var det = liveLoad("det" + d.id, "/devices/" + d.id + "/detergent", {}), prods = det.st === "ok" ? items(det.data).map(function (x) { var dd = x.detergent || {}; return { n: dd.number, name: dd.name || "Product " + x.index, idx: x.index, sale: priceNow(dd) }; }).filter(function (p) { return p.n != null; }) : [];
-  var own = prods.filter(function (p) { return S.ownCost[costKey(p.n)] != null && S.ownCost[costKey(p.n)] !== ""; });
-  var priceArg = own.length ? JSON.stringify(own.map(function (p) { return { number: +p.n, price: +S.ownCost[costKey(p.n)] }; })) : null;
+  var CA = costArgs(prods), saleArg = CA.sale, priceArg = CA.own, anySale = !!saleArg;
+  var c = liveLoad("dos" + d.id + "-" + fd + "-" + pi.last + (saleArg ? "-" + saleArg : ""), "/devices/" + d.id + "/report/dosing", saleArg ? Object.assign({}, q, { price: saleArg }) : q), h = perSeg2(), ck = d.id + "|" + fd + "|" + pi.last, stale = false;
+  if (c.st === "ok") LASTC[ck] = c; else if (c.st === "loading" && LASTC[ck]) { c = LASTC[ck]; stale = true; }   /* keep the last figures on screen while prices are typed */
+  if (c.st !== "ok") return h + liveState(c, "the cost report") + (c.st === "err" ? '<p class="note">Cost reports exist for MPX systems (SDDB API, chapter 8).</p>' : "");
   var oc = priceArg ? liveLoad("dosown" + d.id + "-" + fd + "-" + pi.last + "-" + priceArg, "/devices/" + d.id + "/report/dosing", Object.assign({}, q, { price: priceArg, "previous-year": 0 })) : null;
   var r = c.data || {}, py = r.previous_year && r.previous_year.price_per_kg ? num(r.previous_year.price_per_kg) : 0, cpk = num(r.price_per_kg), diff = py ? (cpk / py - 1) * 100 : null;
-  h += '<div class="small" style="margin:8px 0 10px">' + esc(pi.label) + '</div><div class="kpis"><div class="kpi"><span class="n">' + eur(num(r.price), 0) + '</span><span class="l">Chemical cost at SDDB prices</span><span class="h">' + fmt(num(r.load)) + ' kg laundry</span></div><div class="kpi"><span class="n">' + eur(cpk, 3) + '</span><span class="l">Per kg laundry</span><span class="h">' + (diff == null ? "No previous-year data" : (diff < 0 ? "▼ " : "▲ ") + fmt1(Math.abs(diff)) + " % vs. last year") + "</span></div>";
+  h += '<div class="small" style="margin:8px 0 10px">' + esc(pi.label) + '</div><div class="kpis"><div class="kpi"><span class="n">' + eur(num(r.price), 0) + '</span><span class="l">Chemical cost at ' + (anySale ? "customer" : "SDDB") + ' prices</span><span class="h">' + fmt(num(r.load)) + ' kg laundry</span></div><div class="kpi"><span class="n">' + eur(cpk, 3) + '</span><span class="l">Per kg laundry</span><span class="h">' + (diff == null ? "No previous-year data" : (diff < 0 ? "▼ " : "▲ ") + fmt1(Math.abs(diff)) + " % vs. last year") + "</span></div>";
+  if (oc && oc.st === "ok") LASTO[ck] = oc; else if (oc && oc.st === "loading" && LASTO[ck]) { oc = LASTO[ck]; stale = true; }
   var R2 = oc && oc.st === "ok" ? oc.data || {} : null;
   if (R2) { var rev = num(r.price), cost = num(R2.price), mg = rev - cost; h += '<div class="kpi"><span class="n">' + eur(cost, 0) + '</span><span class="l">Your chemical cost</span><span class="h">' + eur(num(R2.price_per_kg), 3) + ' per kg</span></div><div class="kpi ' + (mg >= 0 ? "fin" : "can") + '"><span class="n">' + eur(mg, 0) + '</span><span class="l">Your margin</span><span class="h">' + (rev ? fmt1(mg / rev * 100) + " % of sales" : "–") + " · " + eur(num(r.load) ? mg / num(r.load) : 0, 3) + "/kg</span></div>"; }
   else h += '<div class="kpi"><span class="n">' + fmt(num(r.number_dosing)) + '</span><span class="l">Washes</span></div><div class="kpi can"><span class="n">' + fmt(num(r.cancelled)) + '</span><span class="l">Cancelled</span></div>';
   h += "</div>";
-  if (oc && oc.st === "loading") h += '<p class="small"><span class="spin sm"></span> Calculating with your cost prices…</p>';
-  if (r.no_price_warning) h += '<p class="note red"><b>Prices missing.</b> Some products have no price in SDDB and count as €0.</p>';
+  if (stale || (oc && oc.st === "loading")) h += '<p class="small"><span class="spin sm"></span> Calculating with your prices…</p>';
+  var noPrice = prods.filter(function (p) { return p.sale == null && !setVal(S.salePrice, costKey(p.n)); });
+  if (r.no_price_warning || (noPrice.length && !num(r.price))) h += '<p class="note red"><b>Prices missing.</b> ' + (noPrice.length ? esc(noPrice.map(function (p) { return p.name; }).slice(0, 4).join(", ")) + (noPrice.length > 4 ? " and " + (noPrice.length - 4) + " more" : "") + " have" : "Some products have") + ' no price in SDDB, so they count as €0. Enter the price your customer pays below.</p>';
   var pl = items({ items: r.programme_items }), pl2 = R2 ? items({ items: R2.programme_items }) : [], byId = {}; pl2.forEach(function (x) { byId[x.programme_id + "|" + x.programme_name] = x; });
   if (pl.length) h += '<div class="h-sect">Per dosing program' + (R2 ? "<span class=\"r\">margin</span>" : "") + '</div><table class="t"><thead><tr><th>Program</th><th class="n">Washes</th><th class="n">€/kg</th>' + (R2 ? '<th class="n">Margin</th>' : '<th class="n">€</th>') + "</tr></thead><tbody>" + pl.sort(function (a2, b2) { return num(b2.price) - num(a2.price); }).slice(0, 20).map(function (x) {
     var y = byId[x.programme_id + "|" + x.programme_name], m = y ? num(x.price) - num(y.price) : null;
@@ -4646,7 +4785,12 @@ LTABS.cost = function (d) {
   h += '<div class="h-sect">Your cost prices<span class="r">€ per kg · stays on this phone</span></div>';
   if (det.st === "loading") h += '<div class="empty"><span class="spin"></span></div>';
   else if (!prods.length) h += '<p class="small">The product list could not be loaded from SDDB.</p>';
-  else h += '<div class="card costs">' + prods.map(function (p) { var o = S.ownCost[costKey(p.n)], m = o != null && o !== "" && p.sale != null ? p.sale - o : null; return '<div class="crow"><span class="tx"><b>' + esc(p.name) + '</b><span>No. ' + esc(p.n) + " · SDDB price " + (p.sale != null ? eur(p.sale, 2) + "/kg" : "not set") + (m != null ? ' · <span style="color:var(--' + (m >= 0 ? "ok" : "crit") + ')">margin ' + eur(m, 2) + "/kg</span>" : "") + '</span></span><label class="cin"><input class="inp" inputmode="decimal" placeholder="your cost" value="' + (o != null ? esc(o) : "") + '" data-in="ownCost" data-n="' + esc(p.n) + '" aria-label="Your cost price for ' + esc(p.name) + '"><span>€/kg</span></label></div>'; }).join("") + '<p class="small" style="margin:8px 0 0">Enter what each chemical costs you. The margin uses the SDDB price as the price your customer pays. Products without your cost count with no margin.</p></div>';
+  else h += '<div class="card costs">' + prods.map(function (p) {
+    var k = costKey(p.n), o = S.ownCost[k], sp = setVal(S.salePrice, k) ? +S.salePrice[k] : p.sale, m = setVal(S.ownCost, k) && sp != null ? sp - o : null, askSale = p.sale == null || setVal(S.salePrice, k);
+    return '<div class="crow' + (askSale ? " two" : "") + '"><span class="tx"><b>' + esc(p.name) + '</b><span>No. ' + esc(p.n) + " · SDDB price " + (p.sale != null ? eur(p.sale, 2) + "/kg" : "not set") + (m != null ? ' · <span style="color:var(--' + (m >= 0 ? "ok" : "crit") + ')">margin ' + eur(m, 2) + "/kg</span>" : "") + "</span></span>" +
+      (askSale ? '<label class="cin"><input class="inp" inputmode="decimal" placeholder="customer" value="' + (setVal(S.salePrice, k) ? esc(S.salePrice[k]) : "") + '" data-in="salePrice" data-n="' + esc(p.n) + '" aria-label="Price your customer pays for ' + esc(p.name) + '"><span>€/kg sale</span></label>' : "") +
+      '<label class="cin"><input class="inp" inputmode="decimal" placeholder="your cost" value="' + (o != null ? esc(o) : "") + '" data-in="ownCost" data-n="' + esc(p.n) + '" aria-label="Your cost price for ' + esc(p.name) + '"><span>€/kg' + (askSale ? " cost" : "") + "</span></label></div>";
+  }).join("") + '<p class="small" style="margin:8px 0 0">Enter what each chemical costs you. The margin uses the SDDB price as the price your customer pays; where SDDB has no price, enter the customer price. Products without your cost count with no margin.</p></div>';
   return h + api("GET /devices/" + d.id + "/report/dosing?…&programme-items=1" + (priceArg ? " · and again with price=[your cost prices]" : "") + " · /detergent");
 };
 
@@ -4702,6 +4846,12 @@ Object.assign(IN, {
     if (v === "") delete S.ownCost[k]; else if (isFinite(+v) && +v >= 0) S.ownCost[k] = +v; else return;
     store.set("ownCost", S.ownCost);
     clearTimeout(IN._oc); IN._oc = setTimeout(function () { var pos = el.selectionStart; render(); var e2 = document.querySelector('[data-in="ownCost"][data-n="' + n + '"]'); if (e2) { e2.focus(); try { e2.setSelectionRange(pos, pos); } catch (x) {} } }, 900);
+  },
+  salePrice: function (el) {
+    var n = el.getAttribute("data-n"), v = el.value.replace(",", ".").trim(), k = costKey(n);
+    if (v === "") delete S.salePrice[k]; else if (isFinite(+v) && +v >= 0) S.salePrice[k] = +v; else return;
+    store.set("salePrice", S.salePrice);
+    clearTimeout(IN._sp); IN._sp = setTimeout(function () { var pos = el.selectionStart; render(); var e2 = document.querySelector('[data-in="salePrice"][data-n="' + n + '"]'); if (e2) { e2.focus(); try { e2.setSelectionRange(pos, pos); } catch (x) {} } }, 900);
   }
 });
 
@@ -4733,6 +4883,18 @@ function reportDone(r, title) {
   sheet("<h2>Report ready</h2><p class=\"small\">" + esc(r.name) + (NATIVE ? "<br>Saved in Files → Documents → MPX Assist → Reports." : "<br>Downloaded.") + '</p><div class="btns"><button class="btn pri blk" data-act="repShare">' + ic("share", "s") + 'Share (WhatsApp, e-mail…)</button><button class="btn blk" data-act="closeSheet">Done</button></div>');
 }
 var REP = {};
+function logoPng() {                                      /* the SAIER logo from the app, drawn sharp on a canvas for the PDF header */
+  if (REP.logo) return Promise.resolve(REP.logo);
+  return new Promise(function (ok) {
+    try {
+      var svg = LOGO.trim(); if (!/xmlns=/.test(svg)) svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+      svg = svg.replace(/<svg([^>]*?)>/, function (m0, a) { return "<svg" + a.replace(/\s(width|height)="[^"]*"/g, "") + ' width="1392" height="468">'; });
+      var img = new Image(), url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      img.onload = function () { try { var cv = document.createElement("canvas"); cv.width = 1392; cv.height = 468; var g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height); REP.logo = cv.toDataURL("image/png"); ok(REP.logo); } catch (e) { ok(null); } };
+      img.onerror = function () { ok(null); }; img.src = url;
+    } catch (e) { ok(null); }
+  });
+}
 
 /* ---- the PDF: a page per topic, in the selected period */
 function buildDeviceReport(J, d, pi, parts) {
@@ -4741,8 +4903,13 @@ function buildDeviceReport(J, d, pi, parts) {
   var col = function (c) { doc.setTextColor(c[0], c[1], c[2]); };
   var head = function () {
     doc.setFillColor(red[0], red[1], red[2]); doc.rect(0, 0, W, 3, "F");
-    doc.setFont("helvetica", "bold"); doc.setFontSize(9); col(red); doc.text("SAIER", M, 10); col(mut); doc.setFont("helvetica", "normal"); doc.text("MPX Assist report", M + 13, 10);
-    doc.text(pdfTxt(liveName(d)) + " · " + pdfTxt(pi.label), W - M, 10, { align: "right" }); y = 18;
+    var big = page === 1, lw = big ? 56 : 30, lh = lw * 78 / 232;            /* logo viewBox 232 x 78 */
+    if (parts.logo) doc.addImage(parts.logo, "PNG", M - 1, 6, lw, lh, "saierlogo", "FAST");
+    else { doc.setFont("helvetica", "bold"); doc.setFontSize(big ? 26 : 14); col(red); doc.text("SAIER", M, big ? 17 : 12); }
+    doc.setFont("helvetica", big ? "bold" : "normal"); doc.setFontSize(big ? 11 : 8.5); col(big ? ink : mut); doc.text("MPX Assist report", W - M, big ? 12 : 10, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); col(mut); doc.text(pdfTxt(liveName(d)) + " · " + pdfTxt(pi.label), W - M, big ? 17.5 : 14, { align: "right" });
+    doc.setDrawColor(line[0], line[1], line[2]); doc.line(M, 6 + lh + 3, W - M, 6 + lh + 3);
+    y = 6 + lh + 8;
   };
   var foot = function () { doc.setFontSize(8); col(mut); doc.text("Generated " + new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) + " with MPX Assist " + APP.v + " · data from sddb.eu · page " + page, M, 290); };
   var need = function (h) { if (y + h > 280) { foot(); doc.addPage(); page++; head(); } };
@@ -4806,19 +4973,19 @@ function buildDeviceReport(J, d, pi, parts) {
     } else p("No alarm in this period.");
     h1("Service");
     var D = a.delays.filter(function (x) { return x.key >= pi.first && x.key <= pi.last; }), wd = a.water.allMachines.filter(function (x) { return x.key >= pi.first && x.key <= pi.last; });
-    var cs = parts.cnt && parts.cnt.counter_sum ? parts.cnt.counter_sum : parts.cnt || {}, tube = num(cs.trousers_abs) / 3600, pump = num(cs.total_abs) / 3600;
+    var tRaw = cntVal(parts.cnt, /^(trousers|tube|hose)_abs$/i), tube = num(tRaw) / 3600, pump = num(cntVal(parts.cnt, /^total_abs$/i)) / 3600; if (tRaw == null) parts.cnt = null;
     kpis([{ n: parts.cnt ? fmtDp(tube, 1) + " h" : "-", l: "Pump tube operating time", h: "replace at " + TUBE.replace + " h", c: tube >= TUBE.red ? [227, 0, 14] : tube >= TUBE.replace ? [255, 159, 64] : [143, 209, 79] }, { n: parts.cnt ? fmtDp(pump, 1) + " h" : "-", l: "Dosing pump" }, { n: D.length ? pct(D.filter(function (x) { return x.sec < 25; }).length, D.length) : "-", l: "Delay under 25 s", h: D.length ? "over 100 s: " + pct(D.filter(function (x) { return x.sec > 100; }).length, D.length) : "" }, { n: wd.length ? fmtDp(wd[wd.length - 1].sec, 2) + " s" : "-", l: "Water depot pumping time", h: wd.length > 1 ? "min " + fmtDp(Math.min.apply(null, wd.map(function (x) { return x.sec; })), 2) + " · max " + fmtDp(Math.max.apply(null, wd.map(function (x) { return x.sec; })), 2) : "" }]);
     if (D.length) { p("Longest delays from request to dosing", { b: 1 }); table([{ t: "When", w: .2 }, { t: "Machine · program · step", w: .5 }, { t: "Chemical", w: .18 }, { t: "Delay", w: .12, r: 1 }], D.slice().sort(function (p1, q1) { return q1.sec - p1.sec; }).slice(0, 10).map(function (x) { return [rgT(x.sigTs), x.machine + " · " + x.program + " · " + x.step, x.chemical, RG.dur(x.sec * 1000)]; })); }
   }
   if (parts.cost) {
     var r = parts.cost, r2 = parts.own;
     h1("Costs");
-    var ks = [{ n: eur(num(r.price), 0), l: "Chemical cost at SDDB prices", h: fmt(num(r.load)) + " kg laundry" }, { n: eur(num(r.price_per_kg), 3), l: "Per kg laundry" }];
+    var ks = [{ n: eur(num(r.price), 0), l: "Chemical cost at " + (REP.anySale ? "customer" : "SDDB") + " prices", h: fmt(num(r.load)) + " kg laundry" }, { n: eur(num(r.price_per_kg), 3), l: "Per kg laundry" }];
     if (r2) { var mg = num(r.price) - num(r2.price); ks.push({ n: eur(num(r2.price), 0), l: "Your chemical cost" }, { n: eur(mg, 0), l: "Your margin", h: num(r.price) ? fmt1(mg / num(r.price) * 100) + " % of sales" : "", c: mg >= 0 ? [111, 159, 46] : [227, 0, 14] }); }
     kpis(ks);
     var pl = items({ items: r.programme_items }), by = {}; (r2 ? items({ items: r2.programme_items }) : []).forEach(function (x) { by[x.programme_id + "|" + x.programme_name] = x; });
     if (pl.length) table([{ t: "Program", w: .42 }, { t: "Washes", w: .12, r: 1 }, { t: "EUR/kg", w: .14, r: 1 }, { t: "EUR", w: .14, r: 1 }, { t: r2 ? "Margin" : "", w: .18, r: 1 }], pl.sort(function (p1, q1) { return num(q1.price) - num(p1.price); }).slice(0, 25).map(function (x) { var yy = by[x.programme_id + "|" + x.programme_name], m = yy ? num(x.price) - num(yy.price) : null; return [x.programme_name || "Program " + x.programme_id, fmt(num(x.number_dosing)), num(x.price_per_kg).toFixed(3), fmt(num(x.price)), m == null ? "" : eur(m, 0) + (num(x.price) ? " (" + fmt1(m / num(x.price) * 100) + " %)" : "")]; }));
-    if (r2) p("Margin = cost at SDDB prices (what the customer pays) minus the cost at your own cost prices entered in the app.", { s: 8, c: mut });
+    if (r2) p("Margin = cost at " + (REP.anySale ? "customer prices (SDDB list prices, or the customer prices entered in the app where SDDB has none)" : "SDDB prices (what the customer pays)") + " minus the cost at your own cost prices entered in the app.", { s: 8, c: mut });
   }
   foot();
   return doc;
@@ -4830,10 +4997,11 @@ ACT.pdfReport = function (id) {
   var pi = perInfo(); toast("Preparing the PDF report…");
   var c = liveRG(d, pi), fd = pi.from ? new Date(pi.from).toISOString().slice(0, 19) : pi.first, q = { "first-date": fd, "last-date": pi.last, "programme-items": 1 };
   var evP = c.st === "ok" ? Promise.resolve(c.rg) : apiCall("/devices/" + d.id + "/events", { "first-date": pi.first, "last-date": pi.last, description: 1, language: "en" }).then(function (x) { var ev = RG.fromApi(items(x)); if (pi.from) ev = ev.filter(function (e) { return e.ts >= pi.from; }); return RG.analyse(ev); });
-  var det = LIVE.cache["det" + d.id], own = det && det.st === "ok" ? items(det.data).map(function (x) { return x.detergent || {}; }).filter(function (x) { return x.number != null && S.ownCost[costKey(x.number)] != null; }) : [];
-  Promise.all([evP, fetchJ("/devices/" + d.id + "/counter", { reduced: 1 }), fetchJ("/devices/" + d.id + "/report/dosing", q), own.length ? fetchJ("/devices/" + d.id + "/report/dosing", Object.assign({}, q, { price: JSON.stringify(own.map(function (x) { return { number: +x.number, price: +S.ownCost[costKey(x.number)] }; })) })) : null, loadJsPdf()])
+  var det = LIVE.cache["det" + d.id], prods = det && det.st === "ok" ? items(det.data).map(function (x) { var dd = x.detergent || {}; return { n: dd.number, name: dd.name, sale: priceNow(dd) }; }).filter(function (p) { return p.n != null; }) : [], CA = costArgs(prods);
+  REP.anySale = !!CA.sale;
+  Promise.all([evP, fetchJ("/devices/" + d.id + "/counter", { reduced: 1 }), fetchJ("/devices/" + d.id + "/report/dosing", CA.sale ? Object.assign({}, q, { price: CA.sale }) : q), CA.own ? fetchJ("/devices/" + d.id + "/report/dosing", Object.assign({}, q, { price: CA.own })) : null, loadJsPdf(), logoPng()])
     .then(function (R) {
-      var doc = buildDeviceReport(R[4], d, pi, { rg: R[0], cnt: R[1], cost: R[2], own: R[3] });
+      var doc = buildDeviceReport(R[4], d, pi, { rg: R[0], cnt: R[1], cost: R[2], own: R[3], logo: R[5] });
       var name = fileSafe(liveName(d)) + "_" + fileSafe(pi.label) + "_" + new Date().toISOString().slice(0, 10) + ".pdf";
       return savePdf(doc, "Reports", name, liveName(d)).then(function (r) { reportDone(r, liveName(d) + " · " + pi.label); });
     }).catch(function (e) { toast("Report not created: " + (e && e.message || e)); });
