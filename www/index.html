@@ -1642,7 +1642,7 @@ function fromWorkbook(X, wb) {
 function needXLSX() {
   return new Promise(function (res, rej) {
     if (window.XLSX) return res(window.XLSX);
-    var s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    var s = document.createElement("script"); s.src = ENV === "app" ? "vendor/xlsx.full.min.js" : "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
     s.onload = function () { window.XLSX ? res(window.XLSX) : rej(new Error("the Excel reader did not load")); };
     s.onerror = function () { rej(new Error("the Excel reader could not be loaded (no internet?). Export the file as CSV instead.")); };
     (document.head || document.body).appendChild(s);
@@ -2312,7 +2312,7 @@ var TERMS_V = "1.0";
 var TERMS_SHORT = [
   ["user", "For trained users", "MPX Assist is SAIER’s app for service and monitoring of SAIER dosing systems. Use it only for systems you are authorized to service or monitor."],
   ["sliders", "You check what you change", "Settings you program go straight to the dosing system. Check dosing and safe operation afterwards and follow the operating manual and the chemicals’ safety data sheets."],
-  ["lock", "Your data stays with you", "No tracking, no advertising, no analytics. The app sends nothing to SAIER. Your SDDB sign-in goes only to sddb.eu."],
+  ["lock", "Your data stays with you", "No tracking, no advertising, no analytics. The app sends no usage data to SAIER. Your SDDB sign-in goes only to sddb.eu."],
   ["folder", "Files on your phone", "Data sheets, setups, reports and logs you save stay in Documents/MPX Assist until you delete or share them."]
 ];
 function termsFull() {
