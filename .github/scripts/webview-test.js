@@ -78,12 +78,9 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   await page.click('[data-act="tab"][data-arg="docs"]'); await wait(600);
   await page.click('[data-act="libTab"][data-arg="videos"]'); await wait(800);
   shot('05_videos');
-  await page.click('[data-act="openVideo"][data-arg="V06"]'); await wait(1500);
-  const v = await page.evaluate(() => new Promise(r => { const el = document.querySelector('video'); if (!el) return r('no video element'); const done = () => r('readyState ' + el.readyState + ', ' + (el.duration || 0).toFixed(1) + ' s'); if (el.readyState >= 1) done(); else { el.addEventListener('loadedmetadata', done); setTimeout(done, 8000); } }));
-  log('3. Video V06:', v);
-  // no playback here: the emulator's software H.264 decoder takes the whole emulator down (metadata above proves the file is readable)
-  shot('06_video');
-  sh('adb shell input keyevent 4'); await wait(800);
+  // no video element here: even loading the metadata starts the emulator's software H.264 decoder, which takes the whole emulator down
+  const vf = await page.evaluate(async () => { const el = document.querySelector('[data-act="openVideo"][data-arg="V06"]'); let size = 'not checked'; try { const r = await fetch('media/MPX_V06_Calibration_EN.mp4', { method: 'HEAD' }); size = r.status + ' ' + (r.headers.get('content-length') || '?') + ' bytes'; } catch (e) { size = 'fetch failed: ' + e.message; } return (el ? 'listed' : 'not listed') + ', file ' + size; });
+  log('3. Video V06:', vf);
   await page.click('[data-act="libTab"][data-arg="docs"]'); await wait(500);
   await page.click('[data-act="tab"][data-arg="sys"]'); await wait(800);
 

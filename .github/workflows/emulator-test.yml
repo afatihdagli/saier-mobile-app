@@ -50,6 +50,7 @@ jobs:
         run: |
           ls shots || exit 0
           gh release delete emulator-test --yes --cleanup-tag || true
+          find shots -type f -size 0 -delete
           gh release create emulator-test shots/* --prerelease \
             --title "Test results: Android 15 emulator (run ${{ github.run_number }})" \
             --notes "Screenshots and log from the automatic test of the app on an Android 15 emulator. Not an app release."
