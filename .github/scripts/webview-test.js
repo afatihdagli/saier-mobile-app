@@ -19,6 +19,15 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   const page = await webview.page();
   await wait(2500);
   log('1. App started:', page.url(), '| native', await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform())), '| title', await page.title());
+  const gate = await page.$('#terms.on');
+  log('   Terms gate shown on first start:', !!gate);
+  if (gate) {
+    shot('00b_terms');
+    await page.check('#termsChk');
+    await page.click('#termsGo');
+    await wait(1000);
+    log('   Terms accepted, gate closed:', await page.evaluate(() => !document.querySelector('#terms.on')));
+  }
   log('   Documents:', await bar(page), '|', await page.$$eval('[data-act="openProd"]', r => r.length), 'products');
   shot('01_documents');
 
