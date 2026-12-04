@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
 import androidx.core.content.ContextCompat;
@@ -16,11 +17,14 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.hoho.android.usbserial.driver.FtdiSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
@@ -74,8 +78,21 @@ public class UsbSerialPlugin extends Plugin implements SerialInputOutputManager.
         return (UsbManager) getContext().getSystemService(Context.USB_SERVICE);
     }
 
+    /* v0.10.2: the default table plus any FTDI chip (VID 0403) with a vendor-specific product id */
+    private List<UsbSerialDriver> allDrivers(UsbManager m) {
+        List<UsbSerialDriver> out = new ArrayList<>(UsbSerialProber.getDefaultProber().findAllDrivers(m));
+        Set<Integer> seen = new HashSet<>();
+        for (UsbSerialDriver d : out) seen.add(d.getDevice().getDeviceId());
+        for (UsbDevice dev : m.getDeviceList().values()) {
+            if (!seen.contains(dev.getDeviceId()) && dev.getVendorId() == 0x0403) {
+                try { out.add(new FtdiSerialDriver(dev)); } catch (Exception ignored) { }
+            }
+        }
+        return out;
+    }
+
     private UsbSerialDriver findDriver(Integer deviceId) {
-        List<UsbSerialDriver> drivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager());
+        List<UsbSerialDriver> drivers = allDrivers(manager());
         for (UsbSerialDriver d : drivers) {
             if (deviceId == null || d.getDevice().getDeviceId() == deviceId) return d;
         }
@@ -92,6 +109,14 @@ public class UsbSerialPlugin extends Plugin implements SerialInputOutputManager.
         o.put("driver", driver);
         o.put("serial", driver != null);
         o.put("permission", m.hasPermission(dev));
+        o.put("devClass", dev.getDeviceClass());
+        StringBuilder ifs = new StringBuilder();
+        for (int i = 0; i < dev.getInterfaceCount(); i++) {
+            UsbInterface itf = dev.getInterface(i);
+            if (i > 0) ifs.append(',');
+            ifs.append(String.format(Locale.ROOT, "%02X/%02X", itf.getInterfaceClass(), itf.getInterfaceSubclass()));
+        }
+        o.put("ifaces", ifs.toString());
         return o;
     }
 
@@ -100,7 +125,7 @@ public class UsbSerialPlugin extends Plugin implements SerialInputOutputManager.
         UsbManager m = manager();
         JSArray arr = new JSArray();
         Set<Integer> seen = new HashSet<>();
-        for (UsbSerialDriver d : UsbSerialProber.getDefaultProber().findAllDrivers(m)) {
+        for (UsbSerialDriver d : allDrivers(m)) {
             UsbDevice dev = d.getDevice();
             seen.add(dev.getDeviceId());
             arr.put(describe(dev, d.getClass().getSimpleName().replace("SerialDriver", ""), m));
