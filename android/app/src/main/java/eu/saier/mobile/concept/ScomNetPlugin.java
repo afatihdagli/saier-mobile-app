@@ -5,6 +5,7 @@ import android.net.ConnectivityManager;
 import android.net.DhcpInfo;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.wifi.WifiManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -28,7 +29,51 @@ import java.nio.charset.StandardCharsets;
 @CapacitorPlugin(name = "ScomNet")
 public class ScomNetPlugin extends Plugin {
 
+    /* v0.10.4: while the app talks to the SCoM module it holds a request for the Wi-Fi (internet not required),
+       so Android does not drop or set aside the modem's Wi-Fi because it has no internet. */
+    private ConnectivityManager.NetworkCallback holdCb;
+    private volatile Network held;
+
+    @PluginMethod
+    public void hold(PluginCall call) {
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) { call.reject("no connectivity service"); return; }
+        if (holdCb == null) {
+            NetworkRequest req = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            holdCb = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network n) { held = n; }
+                @Override public void onLost(Network n) {
+                    if (n.equals(held)) held = null;
+                    notifyListeners("wifiLost", new JSObject());
+                }
+            };
+            try { cm.requestNetwork(req, holdCb); } catch (Exception e) { holdCb = null; call.reject("hold failed: " + e.getMessage()); return; }
+        }
+        JSObject r = new JSObject();
+        r.put("held", held != null);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void release(PluginCall call) {
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm != null && holdCb != null) { try { cm.unregisterNetworkCallback(holdCb); } catch (Exception ignored) { } }
+        holdCb = null; held = null;
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm != null && holdCb != null) { try { cm.unregisterNetworkCallback(holdCb); } catch (Exception ignored) { } }
+        holdCb = null; held = null;
+    }
+
     private Network wifiNetwork() {
+        if (held != null) return held;
         ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) return null;
         for (Network n : cm.getAllNetworks()) {
@@ -95,8 +140,10 @@ public class ScomNetPlugin extends Plugin {
                     acc.write(buf, 0, k);
                     if (want < 0) want = expected(acc.toByteArray());
                     if (want >= 0 && acc.size() >= want) break;
+                    // v0.10.4: no Content-Length, but the body is already complete (encrypted length header or closed JSON) → only a short drain
+                    if (want < 0 && complete(acc.toByteArray())) s.setSoTimeout(60);
                     // like System Center: once data has arrived, wait only briefly for the rest
-                    if (want < 0) s.setSoTimeout(400);
+                    else if (want < 0) s.setSoTimeout(400);
                 }
                 JSObject r = new JSObject();
                 r.put("hex", hex(acc.toByteArray()));
@@ -128,6 +175,28 @@ public class ScomNetPlugin extends Plugin {
         } catch (Exception e) {
             return -1;
         }
+    }
+
+    /** True when the body after the HTTP header is complete without Content-Length:
+        an encrypted SCoM body (01 01 00 len) has 5 + len rounded up to 8 bytes; a plain body is one closed JSON object. */
+    private static boolean complete(byte[] b) {
+        int h = -1;
+        for (int i = 0; i + 3 < b.length; i++) if (b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10) { h = i + 4; break; }
+        if (h < 0) return false;
+        int n = b.length - h;
+        if (n >= 5 && b[h] == 1 && b[h + 1] == 1 && b[h + 2] == 0) {
+            int len = (b[h + 3] & 255) | (b[h + 4] & 255) << 8;
+            return n >= 5 + ((len + 7) / 8) * 8;
+        }
+        int depth = 0; boolean str = false, esc = false, seen = false;
+        for (int i = h; i < b.length; i++) {
+            int c = b[i] & 255;
+            if (str) { if (esc) esc = false; else if (c == '\\') esc = true; else if (c == '"') str = false; continue; }
+            if (c == '"') str = true;
+            else if (c == '{') { depth++; seen = true; }
+            else if (c == '}') { depth--; if (seen && depth == 0) return true; }
+        }
+        return false;
     }
 
     private static byte[] hex(String s) {
