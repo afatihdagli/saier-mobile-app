@@ -810,8 +810,9 @@ var fmt1 = function (n) { return (+n).toLocaleString("en-GB", { minimumFractionD
 var eur = function (n, d) { d = d == null ? 2 : d; return "€" + (+n).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
 var KEY = "saierAppProto_v2_";
-var APP = { v: "0.8.1", date: "3 December 2026" };
+var APP = { v: "0.8.2", date: "4 December 2026" };
 var CHANGES = [
+  ["0.8.2", "4 Dec 2026", ["Wi-Fi through the cabinet modem: request sent in one piece as System Center does, waits 2.5, 5 and 7.5 s for the answer, link log shows phone address, gateway, connect time and wait", "Clear message when the modem accepts the connection but the SCoM module behind it stays silent"]],
   ["0.8.1", "3 Dec 2026", ["SSC: add chemicals to a program step and remove them, written like System Center (free dosage slot, linked into the step)", "Wi-Fi: looks for the modem in the cabinet first (192.168.1.1:8000, as System Center), other address can be entered", "PDF report with the SAIER logo in large", "Costs: where SDDB has no product price, enter the price your customer pays", "Service: pump tube counter read from any SDDB answer format; says so when SDDB sends none"]],
   ["0.8", "3 Dec 2026", ["Tabs: Assist (documents and videos), My systems, SSC, Account", "Terms of use and privacy notice to accept on first use (GDPR), in Account at any time, plus Delete app data", "SDDB sign-in can be saved on the phone, encrypted, and opened with fingerprint, face or screen lock", "My systems: model, city and FW on every system; serial number in Details", "Service dashboard per system: water depot pumping time, pump tube hours, service events, delay times, empty signals, error messages", "Periods: last 24 h, yesterday, 7 days, this week, last week, 30 and 90 days, dates", "Washes: tap a number for the washes behind it, filter by result, machine and program, rewash shortcut, day timeline, details of every wash", "Alarms grouped per product and machine; empty signal over 5 minutes called out", "Trends with two decimals, a time axis and tap-for-values", "Costs: your own cost prices per chemical, margin in total and per program", "PDF report of a system, saved in Files and shared by WhatsApp, e-mail…", "SSC: setups saved in and loaded from Documents/MPX Assist/Setups", "More contrast on cards, lists and tables"]],
   ["0.7", "2 Dec 2026", ["Service reads and programs the MPX like System Center: dosing system, products, machines, dosing programs, display text, location, clock", "Programming needs the SDDB right for remote configuration; only changed values are written and read back to check them", "Connection: echoes of the optical head are ignored, both signal-line settings are tried, Wi-Fi through the SCoM module added", "Counters as pump runtimes with estimated volumes, live status of the dosing cycle", "Saved data sheets and configurations also go to Files → Documents → MPX Assist", "My systems: model shown on every system", "New name MPX Assist and start screen with the MPX"]],
@@ -2728,7 +2729,7 @@ function wifiPost(json, enc, timeout) {                  /* raw POST /dirapi thr
   usbLog("tx", null, "Wi-Fi " + (enc ? "encrypted " : "") + json.replace(/"pass":"[^"]*"/, '"pass":"…"').slice(0, 160));
   return CAP.nativePromise("ScomNet", "post", { host: WIFI.host, port: WIFI.port, hex: body.map(hex2).join(""), timeout: timeout || 5000 }).then(function (r) {
     var b = hexBytes(r.hex || ""), txt = b.map(function (x) { return String.fromCharCode(x); }).join(""), h = txt.indexOf("\r\n\r\n");
-    if (!b.length) throw new Error("no answer");
+    if (!b.length) throw new Error("no answer (connected after " + (r.connectMs != null ? r.connectMs : "?") + " ms, nothing came back in " + ((r.waitMs || 0) / 1000).toFixed(1) + " s" + (r.closed ? ", closed by the other side" : "") + ")");
     rawLog("wifi rx " + (r.hex || "").slice(0, 400));
     var bodyB = h >= 0 ? b.slice(h + 4) : b, s = enc ? scomDecode(bodyB, WIFI.key) : bodyB.map(function (x) { return String.fromCharCode(x); }).join("");
     var i = s.indexOf("{"), j = s.lastIndexOf("}");
@@ -2739,13 +2740,21 @@ function wifiPost(json, enc, timeout) {                  /* raw POST /dirapi thr
   });
 }
 function wifiHandshake() {
-  return wifiPost('{"cmd":"GETAPIVERSION"}', false, 4000).then(function (a) {
+  /* As System Center: the answer may take time through the cabinet modem, so the wait grows with each try (2.5 s, 5 s, 7.5 s).
+     A host that does not accept the connection at all is given up at once. */
+  function ask(n) {
+    return wifiPost('{"cmd":"GETAPIVERSION"}', false, 2500 * n).catch(function (e) {
+      if (n < 3 && /^no answer/.test(e.message)) { usbLog("info", null, WIFI.host + ":" + WIFI.port + " · try " + n + " of 3: " + e.message); USBX.step = "Waiting for " + WIFI.host + " (try " + (n + 1) + " of 3)…"; render(); return ask(n + 1); }
+      throw e;
+    });
+  }
+  return ask(1).then(function (a) {
     if (a.errorcode) throw new Error("WLAN module error " + a.errorcode);
     WIFI.api = a; var id = a.id >>> 0;
     WIFI.key = [((-1116551285 ^ a.uid_low) ^ id) >>> 0, ((368414372 ^ a.uid_mid) ^ id) >>> 0, ((-113425980 ^ a.uid_high) ^ id) >>> 0, (-1913105393 ^ id) >>> 0];
     var pass = btoa(String.fromCharCode.apply(null, md5("0x" + x8(a.uid_high) + x8(a.uid_mid) + x8(a.uid_low) + "HSmp4Ws2C")));
     var cl = Math.floor(Math.random() * 2147483647), ch = Math.floor(Math.random() * 2147483647);
-    return wifiPost('{"cmd":"CONNECT","version":' + a.version + ',"client_id_l":' + cl + ',"client_id_h":' + ch + ',"pass":"' + pass + '"}', true, 5000).then(function (c) {
+    return wifiPost('{"cmd":"CONNECT","version":' + a.version + ',"client_id_l":' + cl + ',"client_id_h":' + ch + ',"pass":"' + pass + '"}', true, 7500).then(function (c) {
       if (c.errorcode) throw new Error("The WLAN module refused the connection (error " + c.errorcode + ")");
       WIFI.key = [((c.host_id_l ^ a.uid_low) >>> 0), ((c.host_id_h ^ a.uid_mid) >>> 0), ((cl ^ a.uid_high) >>> 0), (ch >>> 0)];
       return a;
@@ -2757,7 +2766,7 @@ function wifiXfer(dst, ver, pwd, cmd, data, o) {
   var json = '{"cmd":"SDTXRAW","version":' + WIFI.api.version + ',"tx_address":1,"rx_address":' + dst + ',"baud":' + (o.baud || WIFI.baud) + ',"data":[' + d.join(",") + "]}";
   var tries = o.tries || 2;
   function once(n) {
-    return wifiPost(json, true, o.timeout ? o.timeout + 2500 : 6000).then(function (a) {
+    return wifiPost(json, true, (o.timeout ? o.timeout + 2500 : 6000) + (n - 1) * 2500).then(function (a) {
       if (a.errorcode) throw new Error(a.errorcode === 2 || a.errorcode === 3 ? "no answer" : "WLAN module error " + a.errorcode);
       var x = a.data || [];
       if (x.length < 6) throw new Error("no answer");
@@ -2781,11 +2790,12 @@ function wifiConnect() {
     cand.push("192.168.1.1:8000");
     if (gw === "192.168.4.1") cand.push(gw + ":80");
     cand.push("192.168.4.1:80");
-    cand = cand.filter(function (x, i) { return cand.indexOf(x) === i; });
+    cand = cand.filter(function (x, i) { return cand.indexOf(x) === i; }); WIFI.silent = "";
+    usbLog("info", null, "Wi-Fi: phone " + (inf && inf.ip || "?") + ", gateway " + (gw || "?"));
     function tryHost(i) {
-      if (i >= cand.length) throw new Error("The dosing system did not answer on this Wi-Fi (tried " + cand.join(", ") + "). Check that the phone is on the Wi-Fi of the modem in the cabinet and that the modem is connected to the SCoM module. If the modem uses another address, enter it under “Other address”.");
+      if (i >= cand.length) throw new Error(WIFI.silent ? "Something at " + WIFI.silent + " accepts the connection but gives no answer, even after 15 s. The modem passes port 8000 on, but the SCoM module behind it does not reply: check that the module is powered and connected to the modem (its LED), or test with System Center on a laptop on the same Wi-Fi." : "The dosing system did not answer on this Wi-Fi (tried " + cand.join(", ") + "). Check that the phone is on the Wi-Fi of the modem in the cabinet and that the modem is connected to the SCoM module. If the modem uses another address, enter it under “Other address”.");
       var hp = cand[i].split(":"); WIFI.host = hp[0]; WIFI.port = +hp[1] || 80; USBX.step = "Contacting " + cand[i] + "…"; render();
-      return wifiHandshake().then(function () { return cand[i]; }, function (e) { usbLog("info", null, cand[i] + ": " + e.message); if (/refused the connection/.test(e.message)) throw e; return tryHost(i + 1); });
+      return wifiHandshake().then(function () { return cand[i]; }, function (e) { usbLog("info", null, cand[i] + ": " + e.message); if (/refused the connection/.test(e.message)) throw e; if (/^no answer/.test(e.message)) WIFI.silent = cand[i]; return tryHost(i + 1); });
     }
     return tryHost(0);
   }).then(function (hp) {

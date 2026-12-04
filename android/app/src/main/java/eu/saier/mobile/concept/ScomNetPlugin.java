@@ -64,25 +64,33 @@ public class ScomNetPlugin extends Plugin {
         final byte[] body = hex(call.getString("hex", ""));
         new Thread(() -> {
             Socket s = null;
+            long t0 = System.currentTimeMillis(), tc = -1;
+            boolean connected = false;
             try {
                 Network n = wifiNetwork();
                 s = n != null ? n.getSocketFactory().createSocket() : new Socket();
-                s.connect(new InetSocketAddress(host, port), timeout);
+                s.setTcpNoDelay(true);
+                s.connect(new InetSocketAddress(host, port), Math.min(timeout, 3000));
+                connected = true; tc = System.currentTimeMillis() - t0;
                 s.setSoTimeout(timeout);
-                String head = "POST /dirapi HTTP/1.1\r\nHost: " + host + "\r\nContent-Length: " + body.length + "\r\n\r\n";
+                // exactly as System Center sends it: header and body in one write
+                byte[] head = ("POST /dirapi HTTP/1.1\r\nHost: " + host + "\r\nContent-Length: " + body.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+                byte[] req = new byte[head.length + body.length];
+                System.arraycopy(head, 0, req, 0, head.length);
+                System.arraycopy(body, 0, req, head.length, body.length);
                 OutputStream out = s.getOutputStream();
-                out.write(head.getBytes(StandardCharsets.US_ASCII));
-                out.write(body);
+                out.write(req);
                 out.flush();
                 InputStream in = s.getInputStream();
                 ByteArrayOutputStream acc = new ByteArrayOutputStream();
                 byte[] buf = new byte[4096];
-                long end = System.currentTimeMillis() + timeout;
+                long t1 = System.currentTimeMillis(), end = t1 + timeout;
                 int want = -1;
+                boolean closed = false;
                 while (System.currentTimeMillis() < end) {
                     int k;
                     try { k = in.read(buf); } catch (SocketTimeoutException e) { break; }
-                    if (k < 0) break;
+                    if (k < 0) { closed = true; break; }
                     acc.write(buf, 0, k);
                     if (want < 0) want = expected(acc.toByteArray());
                     if (want >= 0 && acc.size() >= want) break;
@@ -92,9 +100,13 @@ public class ScomNetPlugin extends Plugin {
                 JSObject r = new JSObject();
                 r.put("hex", hex(acc.toByteArray()));
                 r.put("viaWifi", n != null);
+                r.put("connected", true);
+                r.put("connectMs", tc);
+                r.put("waitMs", System.currentTimeMillis() - t1);
+                r.put("closed", closed);
                 call.resolve(r);
             } catch (Exception e) {
-                call.reject("Wi-Fi request failed: " + e.getMessage(), "NET");
+                call.reject("Wi-Fi request failed: " + e.getMessage() + (connected ? " (connected after " + tc + " ms)" : ""), connected ? "NET_READ" : "NET_CONNECT");
             } finally {
                 try { if (s != null) s.close(); } catch (Exception ignored) { }
             }
