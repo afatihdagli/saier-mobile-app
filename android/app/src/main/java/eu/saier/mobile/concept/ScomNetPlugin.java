@@ -61,6 +61,7 @@ public class ScomNetPlugin extends Plugin {
         final String host = call.getString("host", "192.168.4.1");
         final int port = call.getInt("port", 80);
         final int timeout = call.getInt("timeout", 4000);
+        final int connectTimeout = call.getInt("connectTimeout", Math.min(timeout, 3000));
         final byte[] body = hex(call.getString("hex", ""));
         new Thread(() -> {
             Socket s = null;
@@ -70,7 +71,7 @@ public class ScomNetPlugin extends Plugin {
                 Network n = wifiNetwork();
                 s = n != null ? n.getSocketFactory().createSocket() : new Socket();
                 s.setTcpNoDelay(true);
-                s.connect(new InetSocketAddress(host, port), Math.min(timeout, 3000));
+                s.connect(new InetSocketAddress(host, port), Math.max(1000, Math.min(connectTimeout, 8000)));
                 connected = true; tc = System.currentTimeMillis() - t0;
                 s.setSoTimeout(timeout);
                 // exactly as System Center sends it: header and body in one write
