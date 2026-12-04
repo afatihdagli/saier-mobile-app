@@ -19,6 +19,7 @@ const until = async (p, fn, ms) => { for (let i = 0; i < ms / 250; i++) { if (aw
   const page = await webview.page();
   await wait(2500);
   log('1. App started:', page.url(), '| native', await page.evaluate(() => !!(window.Capacitor && window.Capacitor.isNativePlatform())), '| title', await page.title());
+  if (await page.$('#langov.on')) { log('   Language chooser shown on first start: true'); await page.click('#langov [data-arg="en"]'); await wait(800); }
   const gate = await page.$('#terms.on');
   log('   Terms gate shown on first start:', !!gate);
   if (gate) {
