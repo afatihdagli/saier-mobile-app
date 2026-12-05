@@ -1,6 +1,6 @@
 {
   "name": "saier-mobile-app",
-  "version": "0.10.4",
+  "version": "0.11.0",
   "private": true,
   "description": "SAIER mobile app concept, Android build",
   "scripts": {
